@@ -1386,72 +1386,96 @@ fn eval_rule<'e>(
             return;
         }
     }
-    // ONE binding map for the whole walk, extended and unwound in place.
+    // ONE binding map for the whole walk, extended and unwound in place on an
+    // explicit heap stack rather than Rust call-stack recursion.
     //
-    // It used to be an owned `HashMap` cloned per candidate tuple per join level, which
-    // profiled as ~63% of a real workload's runtime — the deep copy, plus the malloc,
-    // free and drop_glue it dragged behind it — against ~5% for the join logic itself.
-    // Nothing here changes WHICH tuples are visited or in what order; only where the
-    // bindings live.
-    //
-    // Deliberately NOT hoisted out of `eval_rule` into the fixpoint loop. `HashMap::new`
-    // does not allocate, the cost this removes was per-CANDIDATE rather than per-call,
-    // and a buffer reused across the rule / `delta_pos` / round loops would leak
-    // bindings between rules — where a slot means a different variable — which is a far
-    // worse failure than the one being fixed.
+    // Rules with 1,800–2,000+ positive conjuncts (such as wide multi-attester
+    // contracts) previously recursed two call frames per conjunct and blew
+    // browser Web Worker Wasm stacks. An explicit frame stack keeps call-stack
+    // depth O(1) while preserving the exact tuple visit order, binding map,
+    // undo trail and work accounting.
+    fn emit_heads(
+        pr: &ProjectedRule,
+        ext: &Extensions,
+        bindings: &HashMap<String, GroundTerm>,
+        out: &mut Vec<(String, Vec<GroundTerm>)>,
+    ) {
+        // Built-ins first: they are the cheapest and often the most selective
+        // (`~($a = $b)` cuts the diagonal out of a self-join).
+        for (f, negated) in &pr.builtins {
+            match builtin_holds(f, bindings) {
+                Some(holds) if holds != *negated => {}
+                // Either the built-in fails, or we could not decide it. An
+                // undecidable built-in must kill the derivation, never be assumed
+                // true: this saturation's whole value is that a MISSING tuple means
+                // "not derivable".
+                _ => return,
+            }
+        }
+        // Negated atoms: a lookup into a strictly-lower, already-complete stratum.
+        for n in &pr.negative {
+            let Some(t) = ground_values(&n.values, bindings) else {
+                return;
+            };
+            if ext.get(&n.relation).is_some_and(|s| s.contains(&t)) {
+                return;
+            }
+        }
+        for h in &pr.head {
+            if let Some(t) = ground_values(&h.values, bindings) {
+                out.push((h.relation.clone(), t));
+            }
+        }
+    }
+
+    enum Candidates<'e> {
+        /// Common indexed-join case: bucket with a single matching tuple (no heap alloc).
+        One(Option<&'e Vec<GroundTerm>>),
+        /// Indexed-join bucket with multiple tuples.
+        Many(Vec<&'e Vec<GroundTerm>>, usize),
+        /// Full extension scan (unindexed level or unbound fallback).
+        Scan(std::collections::hash_set::Iter<'e, Vec<GroundTerm>>),
+    }
+
+    impl<'e> Candidates<'e> {
+        fn next(&mut self) -> Option<&'e Vec<GroundTerm>> {
+            match self {
+                Self::One(slot) => slot.take(),
+                Self::Many(items, idx) => {
+                    let tuple = items.get(*idx).copied()?;
+                    *idx += 1;
+                    Some(tuple)
+                }
+                Self::Scan(iter) => iter.next(),
+            }
+        }
+    }
+
+    struct JoinFrame<'e> {
+        level: usize,
+        candidates: Candidates<'e>,
+        /// Trail length to unwind before advancing to the next candidate at this level.
+        unwind_mark: Option<usize>,
+        #[cfg(debug_assertions)]
+        before_bindings: Option<HashMap<String, GroundTerm>>,
+    }
+
     #[allow(clippy::too_many_arguments)]
-    fn walk<'p, 'e>(
-        pr: &'p ProjectedRule,
+    fn build_frame<'e>(
+        pr: &ProjectedRule,
         ext: &'e Extensions,
         delta: &'e Extensions,
         delta_pos: Option<usize>,
         i: usize,
-        bindings: &mut HashMap<String, GroundTerm>,
-        trail: &mut Vec<&'p str>,
-        out: &mut Vec<(String, Vec<GroundTerm>)>,
-        work: &mut MaterializationWork,
+        bindings: &HashMap<String, GroundTerm>,
         indexes: &mut [LevelIndex<'e>],
         shared_indexes: &mut RoundIndexes<'e>,
-    ) {
-        if i == pr.positive.len() {
-            // Built-ins first: they are the cheapest and often the most selective
-            // (`~($a = $b)` cuts the diagonal out of a self-join).
-            for (f, negated) in &pr.builtins {
-                match builtin_holds(f, bindings) {
-                    Some(holds) if holds != *negated => {}
-                    // Either the built-in fails, or we could not decide it. An
-                    // undecidable built-in must kill the derivation, never be assumed
-                    // true: this saturation's whole value is that a MISSING tuple means
-                    // "not derivable".
-                    _ => return,
-                }
-            }
-            // Negated atoms: a lookup into a strictly-lower, already-complete stratum.
-            for n in &pr.negative {
-                let Some(t) = ground_values(&n.values, bindings) else {
-                    return;
-                };
-                if ext.get(&n.relation).is_some_and(|s| s.contains(&t)) {
-                    return;
-                }
-            }
-            for h in &pr.head {
-                if let Some(t) = ground_values(&h.values, bindings) {
-                    out.push((h.relation.clone(), t));
-                }
-            }
-            return;
-        }
+    ) -> Option<JoinFrame<'e>> {
         let atom = &pr.positive[i];
         let source = if delta_pos == Some(i) { delta } else { ext };
-        let Some(tuples) = source.get(&atom.relation) else {
-            return;
-        };
-        // Indexed path: a level whose template has statically
-        // bound positions visits only the bucket matching the current
-        // bindings' key values. `take()`/restore instead of borrowing the map
-        // across the recursion — levels strictly increase, so this level's map
-        // is never needed while it is out.
+        let tuples = source.get(&atom.relation)?;
+        // Indexed path: a level whose template has statically bound positions
+        // visits only the bucket matching the current bindings' key values.
         if !indexes[i].bound_positions.is_empty() {
             let key: Option<Vec<GroundTerm>> = indexes[i]
                 .bound_positions
@@ -1471,106 +1495,33 @@ fn eval_rule<'e>(
                         shared_indexes,
                     ));
                 }
-                let map = indexes[i].map.take().expect("index map was just built");
-                if let Some(bucket) = map.get(&key) {
-                    for tuple in bucket {
-                        try_tuple(
-                            pr,
-                            ext,
-                            delta,
-                            delta_pos,
-                            i,
-                            tuple,
-                            bindings,
-                            trail,
-                            out,
-                            work,
-                            indexes,
-                            shared_indexes,
-                        );
-                    }
-                }
-                indexes[i].map = Some(map);
-                return;
+                let bucket = indexes[i].map.as_ref()?.get(&key)?;
+                let candidates = match bucket.as_slice() {
+                    [] => return None,
+                    [only] => Candidates::One(Some(*only)),
+                    many => Candidates::Many(many.to_vec(), 0),
+                };
+                return Some(JoinFrame {
+                    level: i,
+                    candidates,
+                    unwind_mark: None,
+                    #[cfg(debug_assertions)]
+                    before_bindings: None,
+                });
             }
             // A "bound" variable was unbound at entry — unreachable by the
             // analysis, but fail OPEN to the full scan rather than dropping
             // derivations.
         }
-        for tuple in tuples {
-            try_tuple(
-                pr,
-                ext,
-                delta,
-                delta_pos,
-                i,
-                tuple,
-                bindings,
-                trail,
-                out,
-                work,
-                indexes,
-                shared_indexes,
-            );
-        }
+        Some(JoinFrame {
+            level: i,
+            candidates: Candidates::Scan(tuples.iter()),
+            unwind_mark: None,
+            #[cfg(debug_assertions)]
+            before_bindings: None,
+        })
     }
 
-    /// One candidate tuple at level `i` — bind, recurse, unwind. INVARIANT:
-    /// exactly ONE unwind site, and no `return`, `?`, `break` or `continue`
-    /// may sit between the `bind_tuple` call and it. The frame's bindings must
-    /// be identical on exit — which the old owned-map version gave for free,
-    /// and which this has to maintain.
-    #[allow(clippy::too_many_arguments)]
-    fn try_tuple<'p, 'e>(
-        pr: &'p ProjectedRule,
-        ext: &'e Extensions,
-        delta: &'e Extensions,
-        delta_pos: Option<usize>,
-        i: usize,
-        tuple: &[GroundTerm],
-        bindings: &mut HashMap<String, GroundTerm>,
-        trail: &mut Vec<&'p str>,
-        out: &mut Vec<(String, Vec<GroundTerm>)>,
-        work: &mut MaterializationWork,
-        indexes: &mut [LevelIndex<'e>],
-        shared_indexes: &mut RoundIndexes<'e>,
-    ) {
-        let atom = &pr.positive[i];
-        work.note_tuple_bind_attempt(pr);
-
-        #[cfg(debug_assertions)]
-        let before = bindings.clone();
-
-        let mark = trail.len();
-        if bind_tuple(&atom.values, tuple, bindings, trail) {
-            walk(
-                pr,
-                ext,
-                delta,
-                delta_pos,
-                i + 1,
-                bindings,
-                trail,
-                out,
-                work,
-                indexes,
-                shared_indexes,
-            );
-        }
-        // UNCONDITIONAL, and outside the `if` on purpose: `bind_tuple` binds as it
-        // scans and can reject at any place, so the `false` path has bindings to undo
-        // too. Never write this as an `else`.
-        for n in trail.drain(mark..) {
-            bindings.remove(n);
-        }
-
-        #[cfg(debug_assertions)]
-        debug_assert_eq!(
-            *bindings, before,
-            "the undo trail left frame {i} of rule '{}' altered",
-            pr.label
-        );
-    }
     let mut bindings: HashMap<String, GroundTerm> = HashMap::new();
     let mut trail: Vec<&str> = Vec::new();
     let mut indexes: Vec<LevelIndex> = pr
@@ -1581,19 +1532,101 @@ fn eval_rule<'e>(
             map: None,
         })
         .collect();
-    walk(
+
+    if pr.positive.is_empty() {
+        emit_heads(pr, ext, &bindings, out);
+    } else if let Some(first) = build_frame(
         pr,
         ext,
         delta,
         delta_pos,
         0,
-        &mut bindings,
-        &mut trail,
-        out,
-        work,
+        &bindings,
         &mut indexes,
         shared_indexes,
-    );
+    ) {
+        let mut stack: Vec<JoinFrame<'e>> = Vec::with_capacity(pr.positive.len());
+        stack.push(first);
+        while let Some(frame) = stack.last_mut() {
+            if let Some(mark) = frame.unwind_mark.take() {
+                for n in trail.drain(mark..) {
+                    bindings.remove(n);
+                }
+                #[cfg(debug_assertions)]
+                if let Some(before) = frame.before_bindings.take() {
+                    debug_assert_eq!(
+                        bindings, before,
+                        "the undo trail left frame {} of rule '{}' altered",
+                        frame.level, pr.label
+                    );
+                }
+            }
+            let Some(tuple) = frame.candidates.next() else {
+                stack.pop();
+                continue;
+            };
+            let i = frame.level;
+            let atom = &pr.positive[i];
+            work.note_tuple_bind_attempt(pr);
+
+            #[cfg(debug_assertions)]
+            let before = bindings.clone();
+
+            let mark = trail.len();
+            if bind_tuple(&atom.values, tuple, &mut bindings, &mut trail) {
+                if i + 1 == pr.positive.len() {
+                    emit_heads(pr, ext, &bindings, out);
+                    for n in trail.drain(mark..) {
+                        bindings.remove(n);
+                    }
+                    #[cfg(debug_assertions)]
+                    debug_assert_eq!(
+                        bindings, before,
+                        "the undo trail left frame {i} of rule '{}' altered",
+                        pr.label
+                    );
+                } else if let Some(next_frame) = build_frame(
+                    pr,
+                    ext,
+                    delta,
+                    delta_pos,
+                    i + 1,
+                    &bindings,
+                    &mut indexes,
+                    shared_indexes,
+                ) {
+                    frame.unwind_mark = Some(mark);
+                    #[cfg(debug_assertions)]
+                    {
+                        frame.before_bindings = Some(before);
+                    }
+                    stack.push(next_frame);
+                } else {
+                    for n in trail.drain(mark..) {
+                        bindings.remove(n);
+                    }
+                    #[cfg(debug_assertions)]
+                    debug_assert_eq!(
+                        bindings, before,
+                        "the undo trail left frame {i} of rule '{}' altered",
+                        pr.label
+                    );
+                }
+            } else {
+                // UNCONDITIONAL: `bind_tuple` binds as it scans and can reject at
+                // any place, so the `false` path has bindings to undo too.
+                for n in trail.drain(mark..) {
+                    bindings.remove(n);
+                }
+                #[cfg(debug_assertions)]
+                debug_assert_eq!(
+                    bindings, before,
+                    "the undo trail left frame {i} of rule '{}' altered",
+                    pr.label
+                );
+            }
+        }
+    }
     debug_assert!(
         bindings.is_empty() && trail.is_empty(),
         "every binding must be unwound by the time the walk returns"
@@ -2689,5 +2722,66 @@ mod strata_tests {
         let mut order: Vec<(usize, &str)> = first.iter().map(|(k, v)| (*v, k.as_str())).collect();
         order.sort();
         assert_eq!(order, vec![(0, "a"), (0, "z"), (1, "b"), (2, "c")]);
+    }
+
+    /// A rule with 2,500 positive conjuncts must evaluate without blowing a
+    /// constrained call stack (such as a browser Web Worker Wasm stack).
+    #[test]
+    fn wide_conjunction_evaluates_iteratively_on_small_stack() {
+        let handle = std::thread::Builder::new()
+            .name("small-stack-eval-rule".into())
+            .stack_size(256 * 1024)
+            .spawn(|| {
+                let n = 2_500usize;
+                let mut positive = Vec::with_capacity(n);
+                let mut ext: Extensions = HashMap::new();
+                for i in 0..n {
+                    let rel = format!("p{i}");
+                    positive.push(Atom {
+                        relation: rel.clone(),
+                        values: vec![GroundTerm::PatternVar("x".to_owned())],
+                    });
+                    ext.entry(rel)
+                        .or_default()
+                        .insert(vec![GroundTerm::Constant("a".to_owned())]);
+                }
+                let pr = ProjectedRule {
+                    label: "wide-2500".to_owned(),
+                    bound_positions: bound_positions(&positive),
+                    constant_probes: Vec::new(),
+                    positive,
+                    negative: Vec::new(),
+                    builtins: Vec::new(),
+                    head: vec![Atom {
+                        relation: "goal".to_owned(),
+                        values: vec![GroundTerm::PatternVar("x".to_owned())],
+                    }],
+                    suppressed: Vec::new(),
+                };
+                let empty: Extensions = HashMap::new();
+                let mut out = Vec::new();
+                let mut work = MaterializationWork::default();
+                let mut shared_indexes = RoundIndexes::new();
+                eval_rule(
+                    &pr,
+                    &ext,
+                    &empty,
+                    None,
+                    &mut out,
+                    &mut work,
+                    &mut shared_indexes,
+                );
+                assert_eq!(
+                    out,
+                    vec![(
+                        "goal".to_owned(),
+                        vec![GroundTerm::Constant("a".to_owned())]
+                    )]
+                );
+            })
+            .expect("spawn small-stack thread");
+        handle
+            .join()
+            .expect("wide conjunction must not overflow small stack");
     }
 }
