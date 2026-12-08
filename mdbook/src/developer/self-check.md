@@ -94,7 +94,10 @@ The checker preserves current native behavior:
 
 - Predicate spellings resolve against the committed lexicon. `admits` does
   not add vocabulary. Its closed-vocabulary gate concerns asserted facts;
-  rule heads and bodies still resolve through the lexicon.
+  rule heads and bodies still resolve through the lexicon. A quoted
+  abstraction's kind leaf (`event`, `fact`, …) and its `__abs_` identity marker
+  are decomposition typing of the quoting relation, not asserted vocabulary, so
+  neither side judges them under `admits`; the quoted body is never asserted.
 - Declarations take effect in statement order. The gates for a conjunction
   see the declarations that preceded that statement.
 - Fewer arguments are permitted; excess arguments, unknown labels, repeated
@@ -117,8 +120,8 @@ the cost of enumerating anonymous witnesses in recursive diagnostic relations.
 ## Regression coverage
 
 `nibli-verify/tests/self_check.rs` checks the live specification's own AST,
-Utopia, GDPR, drug interactions, and the adjudication
-policy. It also exercises the KR construct inventory in assertion and query
+Utopia, GDPR, drug interactions, the adjudication
+policy, and the formal-repos policy. It also exercises the KR construct inventory in assertion and query
 modes, hostile mutations, declaration and scope edge cases, seeded dependency
 graphs, and the native 32-clause DNF boundary. The self-check content pins
 require acceptance and absence of every rejection category and both advisories.

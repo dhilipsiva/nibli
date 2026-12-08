@@ -253,6 +253,10 @@ fn stage_two_shipped_programs() {
             "adjudication policy",
             include_str!("../../examples/adjudication/policy.nibli"),
         ),
+        (
+            "formal-repos policy",
+            include_str!("../../examples/formal-repos/policy.nibli"),
+        ),
     ] {
         eprintln!("corpus: {name}");
         compare(text, InputIntent::Assertion, true, None);

@@ -614,7 +614,7 @@ verify-db-broken:
 
 # CI gate for the hardened runtime surface (fast; native only — no WASM build).
 # For the WASM behavioral smokes too, run `just ci-all`.
-ci: fmt-check release-check clippy-workspace test test-engine test-host test-validate test-ui test-formalize test-backend test-store test-db verify-db-broken test-persistence-replay verify-harness verify-soundness verify-self-check verify-alias-map verify-nibli-kr-seam verify-dict verify-pins verify-adjudication verify-proofs verify-grammar-parity verify-doc-fences verify-book-vocab
+ci: fmt-check release-check clippy-workspace test test-engine test-host test-validate test-ui test-formalize test-backend test-store test-db verify-db-broken test-persistence-replay verify-harness verify-soundness verify-self-check verify-alias-map verify-nibli-kr-seam verify-dict verify-pins verify-adjudication verify-formal-repos verify-proofs verify-grammar-parity verify-doc-fences verify-book-vocab
 
 # WASM behavioral gate (pre-push, NOT part of `ci` — needs the WASM build, like
 # verify-book-capture). Bundles the gasnu smokes; each depends on
@@ -927,6 +927,20 @@ verify-adjudication:
         --kb examples/adjudication/policy.nibli \
         --kb examples/adjudication/facts.nibli \
         examples/adjudication/policy.pins.nibli
+
+# Formal-repos example gate (`examples/formal-repos/`): nibli as the METADATA
+# layer over Lean 4 repositories (formal-conjectures / formal-papers). CONTENT
+# pins over the live policy + illustrative facts via `--kb`. Guards the trust
+# boundary (derived verdicts, closed vocabulary, unknown predicate, computed
+# comparison), "solved means resolved" with its stale-tag dual, the axiom audit,
+# the license refusal, and that a refutation quoted inside `knows(…, fact {…})`
+# is never entailed.
+verify-formal-repos:
+    @cargo build --quiet -p nibli --bin nibli-pin
+    ./target/debug/nibli-pin \
+        --kb examples/formal-repos/policy.nibli \
+        --kb examples/formal-repos/facts.nibli \
+        examples/formal-repos/policy.pins.nibli
 
 # ── Fuzz testing (libFuzzer via the Nix shell's pinned nightly) ──
 #

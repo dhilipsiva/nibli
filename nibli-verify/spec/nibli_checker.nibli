@@ -266,7 +266,10 @@ all $s, $d, $n, $p: ast_next_statement($d, $s) & sc_fact_relation($d, $n, $p) ->
 all $s, $d, $p: ast_next_statement($d, $s) & sc_prior_fact($d, $p) -> sc_prior_fact($s, $p).
 all $p: lex_builtin($p, "admits") -> sc_declaration_relation($p).
 all $p: lex_builtin($p, "derived_only") -> sc_declaration_relation($p).
-all $s, $n, $p: fact_assertion($s, $n, $p) & sc_closed($s) & ~sc_admitted($s, $p) & ~sc_declaration_relation($p) -> vocab_violation($n, "unadmitted_assertion").
+# An abstraction's kind leaf (`event(ref)`, `fact(ref)`, …) is decomposition typing of the
+# relation that quotes it, never author vocabulary (every kind word is a reserved keyword),
+# so the closed vocabulary does not judge it — the native `asserted_unadmitted` exemption.
+all $s, $n, $p: fact_assertion($s, $n, $p) & sc_closed($s) & ~sc_admitted($s, $p) & ~sc_declaration_relation($p) & ~ast_node($n, "abstraction") -> vocab_violation($n, "unadmitted_assertion").
 all $s, $n, $p: sc_fact_relation($s, $n, $p) & sc_derived_only($s, $p) & ~lex_builtin($p, "derived_only") -> derived_only_violation($n, $p).
 all $s, $t: decl_admits($s, $t) & ~sc_closed($s) & sc_prior_ordinary($s) -> declaration_order_violation($s, "late_admits").
 all $s, $t, $p: decl_derived_only($s, $t) & sc_target($t, $p) & ~sc_derived_only($s, $p) & sc_prior_fact($s, $p) -> declaration_order_violation($s, "late_derived_only").
@@ -555,7 +558,6 @@ all $s, $t, $v: decl_admits($s, $t) & sc_target($t, $v) & sc_marker_text($v) -> 
 all $s, $d: ast_next_statement($d, $s) & sc_marker_admission($d) -> sc_prior_marker_admission($s).
 all $s, $d: ast_next_statement($d, $s) & sc_prior_marker_admission($d) -> sc_prior_marker_admission($s).
 all $s, $n, $p: fact_assertion($s, $n, $p) & ast_node($n, "abstraction") -> sc_quoted_fact($s, $n).
-all $s, $n: sc_quoted_fact($s, $n) & sc_closed($s) & ~sc_prior_marker_admission($s) -> vocab_violation($n, "unadmitted_quote_marker").
 all $p, $version, $s, $n: ast_program($p, $version) & sc_quoted_fact($s, $n) & sc_prior_marker_admission($s) -> checker_incomplete($p, "quotation_identity_declaration").
 all $p, $version, $s, $n, $d, $t, $v: ast_program($p, $version) & sc_quoted_fact($s, $n) & decl_derived_only($d, $t) & sc_target($t, $v) & sc_marker_text($v) -> checker_incomplete($p, "quotation_identity_declaration").
 all $p, $why: checker_incomplete($p, $why) -> sc_has_incomplete($p).

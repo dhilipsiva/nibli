@@ -15,6 +15,15 @@ here first.
 
 ### Added
 
+- **`examples/formal-repos/`** (`just verify-formal-repos`, in `ci`): nibli as the
+  metadata layer over Google DeepMind's Lean 4 repositories (formal-conjectures tags and
+  proof links, formal-papers axiom lists, licenses and refutation notes). Lean checks the
+  mathematics; the facts are hand-written and illustrative in the shape an extractor
+  would emit; nibli adjudicates the rules, pinned by content pins over the live policy.
+  Adds the Curated corpus word **`resolved(resolved, resolution, standard)`** (provenance
+  `zzformal_resolved`), a statement settled by a kernel-checked proof, so "solved" is a
+  resolution on record rather than a category tag. A pipeline's refutation is stored as
+  what the claimant knows, `knows(…, fact { false(…) }, …)`, quoted and never entailed.
 - **`nibli-db`** (`roadmap/DB1.md`, slice DB1): a nibli-kr-native database that is
   ACID on each replica and convergent between replicas, with no transaction across
   replicas. Its only authority is a set of Ed25519-signed operations, each carrying
@@ -205,6 +214,15 @@ here first.
 
 ### Fixed
 
+- A closed vocabulary (`admits`) refused every ground fact carrying a `fact { … }` /
+  `event { … }` argument, because the abstraction's kind leaf (`fact(ref)`) and identity
+  marker (`__abs_v1_…(ref)`) were judged as vocabulary. They are decomposition artifacts
+  of the admitted relation: every kind word is a reserved keyword and a marker starts
+  with `__`, so neither can be written as vocabulary, and the quoted body is still never
+  asserted. The self-hosted checker (`nibli-verify/spec/nibli_checker.nibli`) mirrors the
+  exemption: its `unadmitted_assertion` rule skips abstraction nodes and the
+  `unadmitted_quote_marker` category is gone. Pinned in `pins/closed-vocabulary.nibli`,
+  `an_admitted_relation_may_quote_an_abstraction` and the self-check parity suite.
 - Proof rendering combines original constant spelling with recorded source
   citations and checked opaque-event packages. Shared modifiers and missing or
   unreachable event evidence retain structural fallback instead of introducing

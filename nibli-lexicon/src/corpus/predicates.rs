@@ -2017,6 +2017,9 @@ pub(crate) static PREDICATES: &[PredicateEntry] = &[
     PredicateEntry { name: "represent", source_gismu: "krati", swap: None, places: &["representative", "object", "place3"], gloss: "represent", template: None, tier: CorpusTier::Generic },
     // TODO(corpus): guessed places [x1:gloss, x2:prose] — lensisku: "$x_{1}$ is a reptile of species/breed $x_{2}$."
     PredicateEntry { name: "reptile", source_gismu: "respa", swap: None, places: &["reptile", "species"], gloss: "reptile", template: None, tier: CorpusTier::GlossDerived },
+    // examples/formal-repos: a statement settled by a kernel-checked proof — `resolved(statement, proof, Lean)`.
+    // Added 2026-12-08 so a solved conjecture is a RESOLUTION on record rather than a `research solved` tag.
+    PredicateEntry { name: "resolved", source_gismu: "zzformal_resolved", swap: None, places: &["resolved", "resolution", "standard"], gloss: "resolve", template: Some("{x1} is resolved by {x2}"), tier: CorpusTier::Curated },
     // Auth resource sort (nibli-auth).
     PredicateEntry { name: "resource", source_gismu: "zzauth5", swap: None, places: &["resource"], gloss: "resource", template: Some("{x1} is a protected resource"), tier: CorpusTier::Curated },
     PredicateEntry { name: "resource_tenant", source_gismu: "zzauth6", swap: None, places: &["resource", "tenant"], gloss: "resource tenant", template: Some("{x1} belongs to tenant {x2}"), tier: CorpusTier::Curated },

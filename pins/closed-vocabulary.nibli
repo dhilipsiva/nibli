@@ -15,6 +15,7 @@
 # ── THE DECLARATION BLOCK, WHICH MUST COME FIRST ─────────────────────────────
 admits("person").
 admits("home").
+admits("knows").
 
 # ── ADMITTED VOCABULARY ASSERTS ──────────────────────────────────────────────
 :accept
@@ -60,4 +61,21 @@ admits("free").
 :accept
 free(Adam).
 
-:expect-pins 10
+# ── A QUOTED ABSTRACTION IS NOT VOCABULARY ───────────────────────────────────
+# `knows(Adam, fact { rich(Bob) })` stores, beside `knows`, the kind anchor `fact(ref)`
+# and the identity marker `__abs_v1_…(ref)`. Both are decomposition artifacts of the
+# admitted relation — `fact` is a reserved keyword and a marker starts with `__`, so
+# neither can be written as vocabulary — and the closure must not judge them. Before
+# 2026-12-08 it did, and every closed KB that quoted anything failed to load.
+:accept
+knows(Adam, fact { rich(Bob) }).
+
+# The quoted body is QUOTED: it never became a fact …
+? rich(Bob).
+# => FALSE
+
+# … and `rich` is still not admitted vocabulary. The exemption admits nothing.
+:refuse reasoning /`rich` is not admitted vocabulary/
+rich(Bob).
+
+:expect-pins 13

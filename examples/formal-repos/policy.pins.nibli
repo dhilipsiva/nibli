@@ -1,0 +1,120 @@
+# ═══════════════════════════════════════════════════════════════════
+# CONTENT PINS for policy.nibli — the POLICY is the subject, so the fixture is
+# the LIVE file (policy.nibli + facts.nibli), loaded with `--kb`. Inlining it
+# would let the copy drift and the pins would start certifying fiction.
+# ═══════════════════════════════════════════════════════════════════
+:expect-pins 36
+
+# ─── The trust boundary actually bites ───────────────────────────────
+
+# The extractor cannot hand nibli a verdict.
+:refuse reasoning /derived/
+warns(Gate, Hadwiger_nelson, Missing_category).
+
+# Nor a refutation: `false` is derived-only and no rule derives it, so the only
+# way a refutation enters is QUOTED inside what a claimant knows.
+:refuse reasoning /derived/
+false(Result_x, Lean).
+
+# The extractor cannot smuggle in unreviewed vocabulary.
+:refuse reasoning /admit/
+rich(Hadwiger_nelson).
+
+# The mathematics itself is not vocabulary at all — Lean's job, not nibli's.
+:refuse syntax /unknown predicate/
+prime(7).
+
+# A threshold cannot be a rule: a computed comparison never enters the store.
+:refuse reasoning /computed comparison/
+all $w, $n: cost($n, $w) & greater($n, 1000) -> warns(Gate, $w, Large).
+
+# An admitted relation still loads. Scoped, so the KB is put back and the
+# queries below do not run against a widened base.
+:accept-scoped
+member(Probe_q, Formal_conjectures).
+
+# ─── formal-conjectures: a clean entry (CONTRIBUTING's hadwiger_nelson) ──
+? mark(Category, Hadwiger_nelson).
+# => TRUE
+? warns(Gate, Hadwiger_nelson, Missing_category).
+# => FALSE
+? warns(Gate, Hadwiger_nelson, Two_categories).
+# => FALSE
+? warns(Gate, Hadwiger_nelson, Missing_ams).
+# => FALSE
+? warns(Gate, Hadwiger_nelson, Question_outside_research).
+# => FALSE
+
+# ─── formal-conjectures: the tag rules ───────────────────────────────
+# No category tag. If this flips to FALSE the exactly-one rule lost its lower half.
+? warns(Gate, Bare_z, Missing_category).
+# => TRUE
+# Two category tags. If this flips to FALSE, `~($a = $b)` stopped telling them apart.
+? warns(Gate, Clash_y, Two_categories).
+# => TRUE
+# A category but no AMS subject.
+? warns(Gate, Untagged_t, Missing_ams).
+# => TRUE
+# @[question] on a textbook item.
+? warns(Gate, Text_w, Question_outside_research).
+# => TRUE
+
+# ─── formal-conjectures: solved means RESOLVED, not tagged ───────────
+# Tagged solved with nothing on record — "research solved requires a formal_proof link".
+? warns(Gate, Solved_x, Missing_proof).
+# => TRUE
+# Tagged solved WITH a resolution on record. If Missing_proof flips to TRUE here, the
+# rule has been respelled with a free place under `~` and fires on every solved item.
+? mark(Resolved, Settled_v).
+# => TRUE
+? warns(Gate, Settled_v, Missing_proof).
+# => FALSE
+# An open item owes no proof.
+? warns(Gate, Foo, Missing_proof).
+# => FALSE
+# The dual: a resolution on record while the tag still says open.
+? warns(Gate, Stale_u, Stale_tag).
+# => TRUE
+? warns(Gate, Foo, Stale_tag).
+# => FALSE
+? warns(Gate, Settled_v, Stale_tag).
+# => FALSE
+# Solved items from arXiv/OEIS/MathOverflow are refused — the TAG, not the proof, is what the rule reads.
+? refuse(Gate, Solved_x).
+# => TRUE
+? refuse(Gate, Settled_v).
+# => FALSE
+
+# ─── formal-papers: the axiom audit ──────────────────────────────────
+? true(Work_a, Lean_kernel).
+# => TRUE
+? doubt(Gate, Work_a).
+# => FALSE
+? refuse(Gate, Work_a).
+# => FALSE
+# A megatheorem is a private unproved axiom: the work is conditional on it, by name.
+? warns(Gate, Work_b, Megatheorem_szemeredi).
+# => TRUE
+? doubt(Gate, Work_b).
+# => TRUE
+? true(Work_b, Lean_kernel).
+# => FALSE
+# CC BY-NC is an excluded license.
+? refuse(Gate, Work_b).
+# => TRUE
+
+# ─── formal-papers: the refutation note is a claim about the claimant ──
+# The note is on record …
+? knows(Pipeline_ai, fact { false(Result_x, Lean) }, Work_b, Formalization_notes).
+# => TRUE
+# … it routes the work to a human …
+? warns(Gate, Work_b, Needs_review).
+# => TRUE
+? warns(Gate, Work_a, Needs_review).
+# => FALSE
+# … and the QUOTED claim is not entailed. If this flips to TRUE, abstraction opacity
+# has broken and a pipeline's note is being read as a theorem about the mathematics.
+? false(Result_x, Lean).
+# => FALSE
+? ~false(Result_x, Lean).
+# => TRUE

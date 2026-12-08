@@ -3730,15 +3730,35 @@ fn asserted_derived_only(leaves: &[StoredFact], closed: &HashSet<String>) -> Opt
 /// safe because neither carries model content — they are the KB talking about
 /// itself, and both are already refused as ordinary vocabulary by having no
 /// meaning outside this interception.
+///
+/// Abstraction TYPING leaves are exempt too (2026-12-08). `knows(G, fact { P })`
+/// stores, beside the `knows` leaves, the kind anchor `fact(ref)` and the identity
+/// marker `__abs_v1_<digest>_<key>(ref)` — decomposition artifacts of the relation
+/// the author wrote, exactly like the `_xN` role leaves `surface_relation` already
+/// folds away. Neither can ever be author vocabulary: every kind word is a reserved
+/// KR keyword and a marker name starts with `__`, which no identifier may. The quoted
+/// body is never collected (`collect_ground_facts` skips it), so nothing is admitted
+/// through them; without this exemption a closed vocabulary refused every ground
+/// fact that quotes an abstraction. Same bucket rule as `materialize::project_atoms`.
+/// Pinned by `pins/closed-vocabulary.nibli`.
 fn asserted_unadmitted(leaves: &[StoredFact], admitted: &HashSet<String>) -> Option<String> {
     if admitted.is_empty() {
         return None;
     }
+    let referents: HashSet<&GroundTerm> = leaves
+        .iter()
+        .map(|f| f.inner())
+        .filter(|gf| gf.relation.starts_with(ABSTRACTION_MARKER_PREFIX))
+        .filter_map(|gf| gf.args.first())
+        .collect();
     leaves.iter().find_map(|f| {
         let gf = f.inner();
         let rel = gf.relation.as_str();
+        let abstraction_typing = rel.starts_with(ABSTRACTION_MARKER_PREFIX)
+            || (gf.args.len() == 1 && referents.contains(&gf.args[0]));
         (rel != ADMITS
             && rel != DERIVED_ONLY
+            && !abstraction_typing
             && !admitted.contains(rel)
             && crate::materialize::surface_relation(rel) == rel)
             .then(|| gf.relation.clone())

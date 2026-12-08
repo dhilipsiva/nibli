@@ -1,0 +1,80 @@
+# ═══════════════════════════════════════════════════════════════════
+# ILLUSTRATIVE FACTS — hand-written in the shape an extractor WOULD emit.
+# ═══════════════════════════════════════════════════════════════════
+#
+# No extractor exists yet; nothing here was generated. The two formal-conjectures
+# entries are the worked examples in that repository's CONTRIBUTING.md; every
+# other statement and EVERY formal-papers work is invented to exercise one rule.
+# Nothing below is a claim about a real paper, a real proof, or a real refutation.
+# Load AFTER policy.nibli: its `admits` block must precede every fact here.
+
+# ─── formal-conjectures ──────────────────────────────────────────────
+# hadwiger_nelson — CONTRIBUTING's first example: @[category research open, AMS 5], @[question].
+member(Hadwiger_nelson, Formal_conjectures).
+member(Hadwiger_nelson, Research_open).
+member(Hadwiger_nelson, Ams_5).
+question(Hadwiger_nelson).
+answer(Hadwiger_nelson_answer, Hadwiger_nelson).
+cite(Hadwiger_nelson, "https://en.wikipedia.org/wiki/Hadwiger%E2%80%93Nelson_problem", Reference).
+
+# foo — CONTRIBUTING's second example: @[category research open, AMS 11].
+member(Foo, Formal_conjectures).
+member(Foo, Research_open).
+member(Foo, Ams_11).
+
+# invented: tagged solved, no formal_proof link, and sourced from arXiv
+member(Solved_x, Formal_conjectures).
+member(Solved_x, Research_solved).
+member(Solved_x, Ams_5).
+source(Arxiv, Solved_x).
+
+# invented: tagged solved WITH its formal_proof link — a resolution on record
+member(Settled_v, Formal_conjectures).
+member(Settled_v, Research_solved).
+member(Settled_v, Ams_11).
+source(Erdos_problems, Settled_v).
+resolved(Settled_v, "https://palomar.example/proofs/settled_v", Lean).
+
+# invented: still tagged open, but a resolution is on record — the tag is stale
+member(Stale_u, Formal_conjectures).
+member(Stale_u, Research_open).
+member(Stale_u, Ams_5).
+resolved(Stale_u, "https://palomar.example/proofs/stale_u", Lean).
+
+# invented: two category tags
+member(Clash_y, Formal_conjectures).
+member(Clash_y, Research_open).
+member(Clash_y, Textbook).
+member(Clash_y, Ams_5).
+
+# invented: no category tag
+member(Bare_z, Formal_conjectures).
+member(Bare_z, Ams_11).
+
+# invented: a category but no AMS subject
+member(Untagged_t, Formal_conjectures).
+member(Untagged_t, Textbook).
+
+# invented: a textbook item carrying @[question]
+member(Text_w, Formal_conjectures).
+member(Text_w, Textbook).
+member(Text_w, Ams_11).
+question(Text_w).
+
+# ─── formal-papers (what formalization.yaml and the README notes would emit) ──
+# Work_a: only Lean's standard axioms; a permissive license.
+paper(Work_a, Arxiv).
+depend(Work_a, Propext, Axioms).
+depend(Work_a, Quot_sound, Axioms).
+depend(Work_a, Classical_choice, Axioms).
+label(Cc_by_4, Work_a, License).
+
+# Work_b: rests on a PaperLib megatheorem (a private unproved axiom), is under
+# CC BY-NC, and its Formalization Notes record that the pipeline CLAIMS Result_x
+# is false. The claim is stored as what the claimant knows — quoted, never asserted.
+paper(Work_b, Arxiv).
+depend(Work_b, Propext, Axioms).
+depend(Work_b, Megatheorem_szemeredi, Axioms).
+assume(Paperlib, Megatheorem_szemeredi).
+label(Cc_by_nc_4, Work_b, License).
+knows(Pipeline_ai, fact { false(Result_x, Lean) }, Work_b, Formalization_notes).

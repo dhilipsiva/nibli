@@ -1,0 +1,104 @@
+# ═══════════════════════════════════════════════════════════════════
+# FORMAL-REPOS POLICY — nibli as the METADATA layer over Lean 4 repositories
+# ═══════════════════════════════════════════════════════════════════
+#
+# Lean checks the mathematics. This file decides what the repositories'
+# METADATA means: formal-conjectures' `@[category …]` / `@[AMS n]` /
+# `@[question]` attributes and `@[formal_proof …]` links, and formal-papers'
+# formalization.yaml axiom lists, per-paper licenses and "Formalization
+# Notes". An extractor WOULD read those into ground facts (none exists yet;
+# facts.nibli is hand-written in that shape); nibli adjudicates the rules.
+#
+# Everything below is meant to be read in a pull request by someone who does
+# not write Lean or Datalog.
+
+# ─── The trust boundary ──────────────────────────────────────────────
+#
+# `admits` closes the base vocabulary: the extractor may state THESE
+# relations and nothing else. ORDERING IS ENFORCED — this block must precede
+# every ordinary assertion, so load this file BEFORE facts.nibli.
+admits("member").
+admits("question").
+admits("answer").
+admits("cite").
+admits("source").
+admits("paper").
+admits("depend").
+admits("assume").
+admits("label").
+admits("resolved").
+admits("knows").
+
+# `derived_only` is the other half: a verdict is not assertable. `false` is
+# here too — a refutation can only ever be QUOTED (inside what a claimant
+# knows), never stated, and no rule derives it.
+derived_only("mark").
+derived_only("warns").
+derived_only("doubt").
+derived_only("true").
+derived_only("refuse").
+derived_only("false").
+
+# ─── The catalogue's closed sets ─────────────────────────────────────
+member(Research_open, Category).
+member(Research_solved, Category).
+member(Textbook, Category).
+member(Api, Category).
+member(Test, Category).
+member(Ams_5, Ams_subject).
+member(Ams_11, Ams_subject).
+member(Arxiv, No_solved_source).
+member(Oeis, No_solved_source).
+member(Mathoverflow, No_solved_source).
+member(Cc_by_nc_4, Excluded_license).
+member(Cc_by_nd_4, Excluded_license).
+member(Cc_by_sa_4, Excluded_license).
+member(Propext, Standard_axiom).
+member(Quot_sound, Standard_axiom).
+member(Classical_choice, Standard_axiom).
+
+# ─── formal-conjectures: CONTRIBUTING's rules about the TAGS ─────────
+#
+# `member(statement, set)`, `mark(mark, statement)`, `warns(Gate, statement, finding)`.
+# "Every statement must have exactly one category tag."
+all $s, $c: member($s, Formal_conjectures) & member($s, $c) & member($c, Category) -> mark(Category, $s).
+all $s: member($s, Formal_conjectures) & ~mark(Category, $s) -> warns(Gate, $s, Missing_category).
+all $s, $a, $b: member($s, Formal_conjectures) & member($s, $a) & member($a, Category) & member($s, $b) & member($b, Category) & ~($a = $b) -> warns(Gate, $s, Two_categories).
+# "Every statement must have at least one AMS subject tag."
+all $s, $a: member($s, Formal_conjectures) & member($s, $a) & member($a, Ams_subject) -> mark(Ams, $s).
+all $s: member($s, Formal_conjectures) & ~mark(Ams, $s) -> warns(Gate, $s, Missing_ams).
+# "@[question] only on research open or research solved."
+all $s: question($s) & ~member($s, Research_open) & ~member($s, Research_solved) -> warns(Gate, $s, Question_outside_research).
+# "Do not add solved items from arXiv, OEIS, or MathOverflow." (the TAG is what gets added)
+all $s, $src: member($s, Research_solved) & source($src, $s) & member($src, No_solved_source) -> refuse(Gate, $s).
+
+# ─── formal-conjectures: solved means RESOLVED, not tagged ───────────
+#
+# `resolved(statement, proof, Lean)` is the formal_proof link as a fact: a kernel-checked
+# proof settles the statement. The marker rule exists because NAF over a free place is
+# wrong here — `~resolved($s, $u, Lean)` with $u quantified fires whenever SOME other
+# proof is absent — so the question is asked of a one-place mark instead.
+all $s, $u: resolved($s, $u, Lean) -> mark(Resolved, $s).
+# "research solved requires a formal_proof link": tagged solved, nothing on record.
+all $s: member($s, Research_solved) & ~mark(Resolved, $s) -> warns(Gate, $s, Missing_proof).
+# The dual: a resolution on record while the tag still says open — a stale tag.
+all $s: member($s, Research_open) & mark(Resolved, $s) -> warns(Gate, $s, Stale_tag).
+
+# ─── formal-papers: the axiom audit (formalization.yaml) ─────────────
+#
+# `paper(work, source)`, `depend(work, axiom, Axioms)`, `assume(Paperlib, axiom)`,
+# `label(license, work, License)`, `doubt(Gate, work)`, `true(work, Lean_kernel)`.
+# A megatheorem is a declaration backed by a private unproved axiom; a work resting on one is conditional on it, by name.
+all $w, $m: depend($w, $m, Axioms) & assume(Paperlib, $m) -> warns(Gate, $w, $m).
+# Any axiom outside Lean's standard three is a doubt; a work with none is kernel-checked outright.
+all $w, $a: depend($w, $a, Axioms) & ~member($a, Standard_axiom) -> doubt(Gate, $w).
+all $w, $src: paper($w, $src) & ~doubt(Gate, $w) -> true($w, Lean_kernel).
+# Source works under NC / ND / SA licenses are out of scope.
+all $w, $l: label($l, $w, License) & member($l, Excluded_license) -> refuse(Gate, $w).
+
+# ─── formal-papers: a refutation note is a claim about the claimant ──
+#
+# `knows(knower, known, subject, standard)`: a "Formalization Notes" entry says the
+# pipeline CLAIMS a result is false. It is stored as what the claimant knows — the
+# claim sits QUOTED in x2 and is never asserted — and routes the work to a human.
+all $k, $c, $w: knows($k, $c, $w, Formalization_notes) -> warns(Gate, $w, Needs_review).

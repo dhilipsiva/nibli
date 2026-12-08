@@ -6665,6 +6665,36 @@ fn admits_closes_the_vocabulary_fail_closed() {
     );
 }
 
+/// A closed vocabulary judges the relation the author WROTE, not the decomposition
+/// artifacts of an abstraction it quotes. `knows(Adam, fact { rich(Bob) })` stores the
+/// kind anchor `fact(ref)` and the identity marker `__abs_v1_…(ref)` beside `knows`;
+/// before 2026-12-08 the closure refused the whole fact as "`fact` is not admitted
+/// vocabulary", so no closed KB could quote anything. The exemption admits nothing:
+/// the quoted body never becomes a fact, and its relation stays unadmitted.
+#[test]
+fn an_admitted_relation_may_quote_an_abstraction() {
+    let engine = engine_with_facts(&["admits(\"knows\").", "knows(Adam, fact { rich(Bob) })."]);
+    assert!(engine.kb().vocabulary_is_closed());
+    assert_true(
+        &engine
+            .query_holds("knows(Adam, fact { rich(Bob) }).")
+            .unwrap(),
+        "the quoting fact itself is stored",
+    );
+    assert_false(
+        &engine.query_holds("rich(Bob).").unwrap(),
+        "the quoted body is quoted content, never a fact",
+    );
+    let err = engine
+        .assert_text("rich(Bob).")
+        .expect_err("the quoted relation is still not admitted vocabulary");
+    let msg = format!("{err}");
+    assert!(
+        msg.contains("not admitted vocabulary") && msg.contains("rich"),
+        "message must name the relation and the reason: {msg}"
+    );
+}
+
 /// THE CONVERTED DUTY ALIAS, in the shapes the corpora used to carry.
 ///
 /// `obligated_by` swaps its first two places, so `obligated_by(P, event { … })`
