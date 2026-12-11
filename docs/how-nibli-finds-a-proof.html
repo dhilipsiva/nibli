@@ -1,0 +1,1487 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>How Nibli Finds a Proof in Rust — Interactive Internals Guide (Slides 11–23)</title>
+<style>
+  :root {
+    --bg: #0b0b10;
+    --surface: #12121a;
+    --surface-2: #181824;
+    --border: #2a2a38;
+    --border-strong: #3d3d52;
+    --ink: #f4f3ef;
+    --muted: #9897a6;
+    --coral: #f2542d;
+    --coral-soft: rgba(242, 84, 45, 0.14);
+    --mint: #38e3a6;
+    --mint-soft: rgba(56, 227, 166, 0.13);
+    --lav: #b6a8ff;
+    --lav-soft: rgba(182, 168, 255, 0.14);
+    --amber: #f5b942;
+    --amber-soft: rgba(245, 185, 66, 0.14);
+    --red: #ff6b6b;
+    --red-soft: rgba(255, 107, 107, 0.14);
+    --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --sans: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --display: "Space Grotesk", "IBM Plex Sans", system-ui, sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+
+  html {
+    scroll-behavior: smooth;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--sans);
+    line-height: 1.62;
+  }
+
+  body {
+    margin: 0;
+    display: grid;
+    grid-template-columns: 276px minmax(0, 1fr);
+    min-height: 100vh;
+  }
+
+  /* Sidebar */
+  aside {
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    overflow-y: auto;
+    border-right: 1px solid var(--border);
+    background: #09090e;
+    padding: 22px 18px 36px;
+  }
+
+  .brand {
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--coral);
+    margin-bottom: 6px;
+  }
+
+  aside h1 {
+    font-family: var(--display);
+    font-size: 18px;
+    line-height: 1.25;
+    margin: 0 0 14px;
+    color: var(--ink);
+  }
+
+  .kb-mini {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 11px;
+    margin-bottom: 18px;
+    font-family: var(--mono);
+    font-size: 11px;
+    line-height: 1.6;
+  }
+  .kb-mini .kb-title {
+    color: var(--muted);
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    margin-bottom: 4px;
+  }
+
+  nav a {
+    display: flex;
+    gap: 8px;
+    align-items: baseline;
+    padding: 6px 8px;
+    border-radius: 6px;
+    text-decoration: none;
+    color: var(--muted);
+    font-size: 13px;
+    transition: background 0.12s, color 0.12s;
+  }
+  nav a:hover, nav a.active {
+    background: var(--surface-2);
+    color: var(--ink);
+  }
+  nav a.active {
+    border-left: 2px solid var(--coral);
+    padding-left: 6px;
+  }
+  nav .snum {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--coral);
+    min-width: 24px;
+  }
+
+  /* Main content */
+  main {
+    padding: 36px clamp(20px, 4vw, 56px) 96px;
+    max-width: 1080px;
+  }
+
+  .hero {
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 26px;
+    margin-bottom: 36px;
+  }
+  .kicker {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--coral);
+    letter-spacing: 0.05em;
+    margin-bottom: 8px;
+  }
+  .hero h2 {
+    font-family: var(--display);
+    font-size: clamp(28px, 4vw, 40px);
+    line-height: 1.12;
+    margin: 0 0 12px;
+  }
+  .hero p {
+    color: var(--muted);
+    max-width: 74ch;
+    margin: 0 0 16px;
+  }
+
+  /* Namespace legend bar */
+  .legend-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 12px 14px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    font-family: var(--mono);
+    font-size: 12px;
+  }
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-family: var(--mono);
+    font-size: 11.5px;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+  }
+  .pill.coral { color: var(--coral); border-color: rgba(242,84,45,0.4); background: var(--coral-soft); }
+  .pill.mint  { color: var(--mint);  border-color: rgba(56,227,166,0.4); background: var(--mint-soft); }
+  .pill.lav   { color: var(--lav);   border-color: rgba(182,168,255,0.4); background: var(--lav-soft); }
+  .pill.amber { color: var(--amber); border-color: rgba(245,185,66,0.4); background: var(--amber-soft); }
+  .pill.red   { color: var(--red);   border-color: rgba(255,107,107,0.4); background: var(--red-soft); }
+
+  /* Sections */
+  section.slide-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 26px 28px;
+    margin-bottom: 28px;
+    scroll-margin-top: 24px;
+  }
+
+  .slide-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 10px;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 14px;
+    margin-bottom: 18px;
+  }
+  .slide-head h3 {
+    font-family: var(--display);
+    font-size: 24px;
+    margin: 4px 0 0;
+  }
+  .source-badge {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    color: var(--muted);
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    padding: 4px 9px;
+    border-radius: 6px;
+  }
+
+  .grid-2 {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    gap: 18px;
+    margin: 16px 0;
+  }
+
+  .panel {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 16px 18px;
+  }
+  .panel h4 {
+    margin: 0 0 10px;
+    font-family: var(--mono);
+    font-size: 12.5px;
+    color: var(--coral);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+
+  code {
+    font-family: var(--mono);
+    font-size: 0.9em;
+    background: rgba(255,255,255,0.06);
+    padding: 1px 5px;
+    border-radius: 4px;
+    color: var(--ink);
+  }
+
+  pre {
+    margin: 12px 0;
+    padding: 14px 16px;
+    background: #0a0a0f;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    overflow-x: auto;
+    font-family: var(--mono);
+    font-size: 12.5px;
+    line-height: 1.55;
+    color: #e4e3ee;
+  }
+  .kw { color: var(--coral); }
+  .ty { color: var(--lav); }
+  .st { color: var(--mint); }
+  .cm { color: #79788b; }
+  .nu { color: var(--amber); }
+
+  /* Interactive controls */
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 14px 0;
+    align-items: center;
+  }
+  button {
+    font-family: var(--mono);
+    font-size: 12px;
+    padding: 7px 12px;
+    border-radius: 7px;
+    border: 1px solid var(--border-strong);
+    background: var(--surface-2);
+    color: var(--ink);
+    cursor: pointer;
+    transition: all 0.12s;
+  }
+  button:hover { border-color: var(--coral); background: #1e1e2d; }
+  button.active {
+    background: var(--coral);
+    border-color: var(--coral);
+    color: #0b0b10;
+    font-weight: 700;
+  }
+  button.mint.active {
+    background: var(--mint);
+    border-color: var(--mint);
+    color: #0b0b10;
+  }
+
+  .callout {
+    border-left: 3px solid var(--coral);
+    background: rgba(242, 84, 45, 0.08);
+    padding: 12px 15px;
+    border-radius: 0 8px 8px 0;
+    margin: 14px 0;
+    font-size: 14px;
+  }
+  .callout.mint { border-left-color: var(--mint); background: rgba(56, 227, 166, 0.08); }
+  .callout.lav  { border-left-color: var(--lav);  background: rgba(182, 168, 255, 0.08); }
+
+  /* Interactive field explorer (Slide 11) */
+  .field-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 8px 11px;
+    border-radius: 7px;
+    border: 1px solid transparent;
+    cursor: pointer;
+    font-family: var(--mono);
+    font-size: 12.5px;
+    margin-bottom: 4px;
+    background: #0e0e16;
+  }
+  .field-row:hover { border-color: var(--border-strong); }
+  .field-row.selected { border-color: var(--coral); background: var(--coral-soft); }
+
+  /* LogicBuffer table (Slide 13) */
+  .node-row {
+    display: grid;
+    grid-template-columns: 56px 1fr auto;
+    gap: 10px;
+    align-items: center;
+    padding: 8px 11px;
+    border-radius: 7px;
+    border: 1px solid var(--border);
+    background: #0d0d14;
+    font-family: var(--mono);
+    font-size: 12.5px;
+    margin-bottom: 6px;
+    cursor: pointer;
+    transition: all 0.14s;
+  }
+  .node-row:hover { border-color: var(--lav); }
+  .node-row.selected { border-color: var(--coral); background: var(--coral-soft); }
+  .node-row.child-hl { border-color: var(--mint); background: var(--mint-soft); }
+
+  /* Stepper display */
+  .trace-box {
+    background: #0a0a0f;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 16px;
+    margin-top: 10px;
+  }
+  .step-tag {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--amber);
+    text-transform: uppercase;
+    letter-spacing: 0.07em;
+  }
+  .step-title {
+    font-family: var(--display);
+    font-size: 18px;
+    margin: 4px 0 8px;
+  }
+  .kv-grid {
+    display: grid;
+    grid-template-columns: 160px 1fr;
+    gap: 6px 12px;
+    font-family: var(--mono);
+    font-size: 12px;
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+  }
+  .kv-grid .k { color: var(--muted); }
+
+  /* Proof step explorer (Slide 15) */
+  .proof-list {
+    display: grid;
+    gap: 6px;
+    max-height: 360px;
+    overflow-y: auto;
+    padding-right: 4px;
+  }
+  .pstep {
+    display: grid;
+    grid-template-columns: 72px 1fr auto;
+    gap: 10px;
+    align-items: center;
+    padding: 7px 10px;
+    border-radius: 7px;
+    border: 1px solid var(--border);
+    background: #0d0d14;
+    font-family: var(--mono);
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .pstep.selected { border-color: var(--coral); background: var(--coral-soft); }
+  .pstep.dep-hl   { border-color: var(--mint); background: var(--mint-soft); }
+  .pstep.parent-hl { border-color: var(--lav); background: var(--lav-soft); }
+
+  table.spec {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13.5px;
+    margin: 12px 0;
+  }
+  table.spec th, table.spec td {
+    text-align: left;
+    padding: 9px 11px;
+    border-bottom: 1px solid var(--border);
+    vertical-align: top;
+  }
+  table.spec th {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+
+  .status-200 { color: var(--mint); font-weight: 700; }
+  .status-403 { color: var(--red); font-weight: 700; }
+
+  @media (max-width: 860px) {
+    body { grid-template-columns: 1fr; }
+    aside { position: relative; height: auto; border-right: none; border-bottom: 1px solid var(--border); }
+  }
+</style>
+</head>
+<body>
+
+<aside>
+  <div class="brand">// NIBLI INTERNALS</div>
+  <h1>How Nibli Finds a Proof in Rust</h1>
+  <div class="kb-mini">
+    <div class="kb-title">Running Syllogism KB</div>
+    <div><span style="color:var(--lav)">#0</span> animal(every dog).</div>
+    <div><span style="color:var(--coral)">#1</span> eats(every animal).</div>
+    <div><span style="color:var(--mint)">#2</span> dog(Adam).</div>
+  </div>
+  <nav id="toc">
+    <a href="#slide-11"><span class="snum">11</span> UniversalRuleRecord</a>
+    <a href="#slide-12"><span class="snum">12</span> UI → CoreSession</a>
+    <a href="#slide-13"><span class="snum">13</span> LogicBuffer Graph</a>
+    <a href="#slide-14"><span class="snum">14</span> Backward Chain &amp; Unify</a>
+    <a href="#slide-15"><span class="snum">15</span> Closing the 24-Step Proof</a>
+    <a href="#slide-16"><span class="snum">16</span> No Witness &amp; 4 Verdicts</a>
+    <a href="#slide-17"><span class="snum">17</span> Zero-Cost TraceSink</a>
+    <a href="#slide-18"><span class="snum">18</span> Browser WebAssembly</a>
+    <a href="#slide-19"><span class="snum">19</span> nibli-auth Policy</a>
+    <a href="#slide-20"><span class="snum">20</span> Axum Request Handler</a>
+    <a href="#slide-21"><span class="snum">21</span> Consent &amp; Polypharmacy</a>
+    <a href="#slide-22"><span class="snum">22</span> Book &amp; Playground</a>
+  </nav>
+</aside>
+
+<main>
+  <header class="hero">
+    <div class="kicker">RUST BANGALORE 2026 · DEEP TECHNICAL COMPANION · SLIDES 11–23</div>
+    <h2>Inside Nibli: From <code>UniversalRuleRecord</code> to WebAssembly &amp; Axum</h2>
+    <p>
+      An interactive, code-grounded walkthrough of every slide after Slide 10. Every struct name,
+      field, indexing invariant, and algorithm step below maps directly to the live Nibli Rust
+      workspace (<code>nibli-types</code>, <code>nibli-semantics</code>, <code>nibli-reason</code>,
+      <code>nibli-session</code>, <code>nibli-ui</code>, and <code>nibli-auth</code>).
+    </p>
+    <div class="legend-bar">
+      <span style="color:var(--muted)">Number namespaces:</span>
+      <span class="pill coral">#0 #1 #2 = KB assertion IDs</span>
+      <span class="pill lav">node[0..5] / step[0..23] = flat Vec indices</span>
+      <span class="pill mint">sk_4 / _ev0 / sk_3(adam) = opaque event keys</span>
+      <span class="pill amber">_x1 / _x2 = predicate argument places</span>
+    </div>
+  </header>
+
+  <!-- ==================== SLIDE 11 ==================== -->
+  <section id="slide-11" class="slide-card">
+    <div class="slide-head">
+      <div>
+        <div class="kicker">SLIDE 11 · INSIDE THE KNOWLEDGE BASE</div>
+        <h3>How Rust Stores a Rule: <code>UniversalRuleRecord</code></h3>
+      </div>
+      <span class="source-badge">nibli-reason/src/kb.rs · rules.rs</span>
+    </div>
+
+    <p>
+      Facts like <code>dog(Adam).</code> (Assertion <code>#2</code>) live in the hash-indexed fact store
+      as three ground tuples joined by an opaque Skolem event ID (<code>dog(sk_4)</code>,
+      <code>dog_x1(sk_4, adam)</code>, <code>dog_x2(sk_4, _)</code>). Rules cannot be stored as ground
+      facts because they quantify over <em>every</em> individual. When <code>eats(every animal).</code>
+      (Assertion <code>#1</code>) is admitted, Nibli compiles it into a <code>UniversalRuleRecord</code>,
+      checks stratification, wraps it in an <code>Arc</code>, and indexes it by every conclusion relation
+      it can produce.
+    </p>
+
+    <div class="grid-2">
+      <div class="panel">
+        <h4>Click any field to inspect its role</h4>
+        <div id="urr-fields"></div>
+      </div>
+      <div class="panel">
+        <h4>Field Inspector</h4>
+        <div id="urr-detail"></div>
+      </div>
+    </div>
+
+    <pre><span class="cm">// nibli-reason/src/kb.rs</span>
+<span class="kw">pub(super) struct</span> <span class="ty">UniversalRuleRecord</span> {
+    <span class="kw">pub(super)</span> identity: <span class="ty">Arc</span>&lt;<span class="ty">RuleIdentity</span>&gt;,          <span class="cm">// collision-safe structural identity</span>
+    <span class="kw">pub(super)</span> label: <span class="ty">String</span>,                        <span class="cm">// e.g. "animal → eats"</span>
+    <span class="kw">pub(super)</span> typed_conditions: <span class="ty">Vec</span>&lt;<span class="ty">StoredFact</span>&gt;,   <span class="cm">// [animal(ev__0), animal_x1(ev__0, x__v0), animal_x2(ev__0, _)]</span>
+    <span class="kw">pub(super)</span> typed_conclusions: <span class="ty">Vec</span>&lt;<span class="ty">StoredFact</span>&gt;,  <span class="cm">// [eats(sk_3(x__v0)), eats_x1(sk_3(x__v0), x__v0), eats_x2(sk_3(x__v0), _)]</span>
+    <span class="kw">pub(super)</span> pattern_var_names: <span class="ty">Vec</span>&lt;<span class="ty">String</span>&gt;,      <span class="cm">// ["x__v0", "ev__0"]</span>
+    <span class="kw">pub(super)</span> negated_condition_indices: <span class="ty">Vec</span>&lt;<span class="ty">usize</span>&gt;,
+    <span class="kw">pub(super)</span> negated_exists_groups: <span class="ty">Vec</span>&lt;<span class="ty">NegatedExistsGroup</span>&gt;,
+    <span class="kw">pub(super)</span> forward: <span class="ty">bool</span>,                        <span class="cm">// false = backward-chain on demand</span>
+    <span class="kw">pub(super)</span> priority: <span class="ty">u32</span>,                        <span class="cm">// higher tried first; buckets kept pre-sorted</span>
+}</pre>
+
+    <div class="callout">
+      <strong>Registration Pipeline (<code>register_rule_with_dependencies</code> in <code>rules.rs</code>):</strong>
+      (1) <strong>Fail closed</strong> if <code>typed_conclusions</code> is empty — unfireable rules are rejected rather than parked in a fallback scan.
+      (2) Compute a canonical <code>RuleIdentity</code> and allocate a <code>RuleSourceId</code> (<code>#1/0</code> = assertion <code>#1</code>, rule ordinal <code>0</code>). Duplicate rules attach their extra source citation to the existing identity without duplicating the rule.
+      (3) Update <code>pred_dep_graph</code> and run <code>check_stratification</code> — cycles through negation roll back cleanly before anything is inserted.
+      (4) Insert <code>Arc::clone(&amp;rc)</code> into <code>inner.universal_rules[concl_rel]</code> for every conclusion relation (<code>"eats"</code>, <code>"eats_x1"</code>, <code>"eats_x2"</code>) and call <code>sort_rule_bucket</code> once at write time.
+    </div>
+  </section>
+
+  <!-- ==================== SLIDE 12 ==================== -->
+  <section id="slide-12" class="slide-card">
+    <div class="slide-head">
+      <div>
+        <div class="kicker">SLIDE 12 · MAKING A QUERY</div>
+        <h3>From the Query Menu to a Rust Session</h3>
+      </div>
+      <span class="source-badge">nibli-ui/src/main.rs · nibli-session/src/lib.rs</span>
+    </div>
+
+    <p>
+      When you click <code>eats(Adam).</code> in the playground, the UI hands two raw strings to Rust:
+      <code>kb_text</code> (all KB lines) and <code>query_text</code> (the question). Admission is strictly
+      <strong>transactional and fail-closed</strong>, and querying never mutates the knowledge base.
+    </p>
+
+    <div class="controls" id="s12-controls">
+      <button class="active" data-step="0">1. admit_kb(kb_text)</button>
+      <button data-step="1">2. session.assert_text(line)</button>
+      <button data-step="2">3. Atomic failure guard</button>
+      <button data-step="3">4. session.query_text_with_proof</button>
+    </div>
+    <div class="trace-box" id="s12-view"></div>
+  </section>
+
+  <!-- ==================== SLIDE 13 ==================== -->
+  <section id="slide-13" class="slide-card">
+    <div class="slide-head">
+      <div>
+        <div class="kicker">SLIDE 13 · QUERY IN MEMORY</div>
+        <h3>How a Query Becomes a Flat Logic Graph: <code>LogicBuffer</code></h3>
+      </div>
+      <span class="source-badge">nibli-types/src/logic.rs · nibli-semantics/src/lib.rs</span>
+    </div>
+
+    <p>
+      Instead of allocating a tree of heap-boxed pointers (<code>Box&lt;Expr&gt;</code>),
+      <code>nibli-semantics</code> compiles the AST into an intermediate <code>IrForm</code> (using
+      <code>lasso::Rodeo</code> interned <code>Spur</code> keys) and then calls <code>flatten_form</code>
+      in post-order to emit a contiguous arena: <code>LogicBuffer { nodes: Vec&lt;LogicNode&gt;, roots: Vec&lt;u32&gt; }</code>.
+      Every child is referenced by a 4-byte <code>u32</code> index that is guaranteed to point strictly earlier in the vector.
+      Because it is flat and pointer-free, the exact same <code>LogicBuffer</code> crosses the WebAssembly
+      WIT boundary, serializes cleanly with <code>postcard</code> for replay, and stays cache-friendly.
+    </p>
+
+    <div class="grid-2">
+      <div class="panel">
+        <h4>Interactive <code>LogicBuffer</code> for <code>eats(Adam).</code> (click any node)</h4>
+        <div style="font-family:var(--mono);font-size:12px;color:var(--mint);margin-bottom:10px;">
+          roots = [5] &nbsp;·&nbsp; nodes.len() = 6
+        </div>
+        <div id="lb-nodes"></div>
+      </div>
+      <div class="panel">
+        <h4>Selected Node &amp; Memory Layout</h4>
+        <div id="lb-detail"></div>
+        <pre style="margin-top:14px;"><span class="kw">pub struct</span> <span class="ty">LogicBuffer</span> {
+    <span class="kw">pub</span> nodes: <span class="ty">Vec</span>&lt;<span class="ty">LogicNode</span>&gt;,
+    <span class="kw">pub</span> roots: <span class="ty">Vec</span>&lt;<span class="ty">u32</span>&gt;,
+}
+<span class="cm">// Post-order invariant: children always have index &lt; parent index</span></pre>
+      </div>
+    </div>
+
+    <div class="callout mint">
+      <strong>Why one shared event variable <code>_ev0</code>?</strong>
+      Nodes <code>0</code>, <code>1</code>, and <code>3</code> all refer to the same existentially quantified
+      event <code>_ev0</code>. That prevents a "cross-event join bug" where the evaluator grabs an eater from
+      one event and a food argument from an unrelated event.
+    </div>
+  </section>
+
+  <!-- ==================== SLIDE 14 ==================== -->
+  <section id="slide-14" class="slide-card">
+    <div class="slide-head">
+      <div>
+        <div class="kicker">SLIDE 14 · RUST PROOF SEARCH</div>
+        <h3>Backward Chaining, Rule Lookup, Unification &amp; Recursion</h3>
+      </div>
+      <span class="source-badge">nibli-reason/src/reasoning.rs · kb.rs</span>
+    </div>
+
+    <p>
+      To prove <code>∃_ev0. eats(_ev0) ∧ eats_x1(_ev0, adam) ∧ eats_x2(_ev0, _)</code>, the evaluator
+      searches <strong>backward</strong> from the goal toward stored facts. Step through the actual
+      Rust calls executed for the syllogism:
+    </p>
+
+    <div class="controls" id="s14-controls">
+      <button class="active" data-step="0">Step 1: Existential witness candidate</button>
+      <button data-step="1">Step 2: Bucket lookup (eats)</button>
+      <button data-step="2">Step 3: Unification &amp; bindings</button>
+      <button data-step="3">Step 4: Substitute &amp; recurse (depth 1)</button>
+      <button data-step="4">Step 5: Animal rule → dog goal (depth 2)</button>
+      <button data-step="5">Step 6: Base case &amp; cycle guard</button>
+    </div>
+    <div class="trace-box" id="s14-view"></div>
+
+    <div class="callout lav">
+      <strong>Unification &amp; the Groundness Invariant:</strong>
+      In <code>kb.rs</code>, <code>unify_facts</code> matches a rule template (which contains
+      <code>GroundTerm::PatternVar</code>) against a concrete goal fact. Because
+      <code>assert_typed_fact_with_origin</code> enforces at insertion time that stored/concrete facts
+      never contain <code>PatternVar</code> (verified in <code>proofs/Unify.lean</code> under the
+      <code>NoVar c</code> hypothesis), Nibli's structural unifier is sound without needing an expensive
+      occurs-check. When <code>du</code> equality classes exist, <code>unify_facts_with_witness_congruence</code>
+      normalizes dependent Skolem witnesses first.
+    </div>
+  </section>
+
+  <!-- ==================== SLIDE 15 ==================== -->
+  <section id="slide-15" class="slide-card">
+    <div class="slide-head">
+      <div>
+        <div class="kicker">SLIDE 15 · CLOSING THE PROOF</div>
+        <h3>Inside the 24-Step Flat <code>ProofTrace</code></h3>
+      </div>
+      <span class="source-badge">nibli-types/src/logic.rs · reasoning.rs::emit_derived</span>
+    </div>
+
+    <p>
+      Just like <code>LogicBuffer</code>, a <code>ProofTrace</code> is a flat vector
+      (<code>steps: Vec&lt;ProofStep&gt;, root: u32</code>) where every step's <code>children: Vec&lt;u32&gt;</code>
+      points to earlier steps. Why does a 3-premise syllogism produce <strong>24 steps</strong>?
+      Because every predicate decomposes into <strong>3 stored atoms</strong> (the event plus places
+      <code>_x1</code> and <code>_x2</code>), each derived atom cites its 3 antecedent steps, and the
+      query's <code>And</code> / <code>Exists</code> combinators wrap those proofs together!
+      <strong>Click any step below</strong> to highlight its direct children (mint) and the parent steps that depend on it (lavender).
+    </p>
+
+    <div class="grid-2">
+      <div class="panel">
+        <h4>Flat <code>ProofTrace.steps</code> (0..23) — click to inspect</h4>
+        <div class="proof-list" id="proof-list"></div>
+      </div>
+      <div class="panel">
+        <h4>Step Inspector</h4>
+        <div id="proof-detail"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== SLIDE 16 ==================== -->
+  <section id="slide-16" class="slide-card">
+    <div class="slide-head">
+      <div>
+        <div class="kicker">SLIDE 16 · FOUR-VALUED VERDICTS</div>
+        <h3>When No Witness Exists — and How Rust Separates Failure Classes</h3>
+      </div>
+      <span class="source-badge">nibli-types/src/logic.rs · reasoning.rs:3505–3570</span>
+    </div>
+
+    <p>
+      Real logic engines cannot collapse every non-proof into a boolean <code>false</code>. A missing
+      fact under closed-world semantics is fundamentally different from hitting a recursion cycle or
+      running out of depth budget. Select a scenario below to see the exact <code>QueryResult</code>
+      and <code>ProofTrace</code> Nibli returns:
+    </p>
+
+    <div class="controls" id="s16-controls">
+      <button class="active" data-case="bird">? bird(Adam). (No witness)</button>
+      <button data-case="depth">? eats(Adam). at max_depth = 1</button>
+      <button data-case="cycle">Cyclic rule (dog ↔ animal)</button>
+      <button data-case="eats">? eats(Adam). at max_depth = 2</button>
+    </div>
+    <div class="trace-box" id="s16-view"></div>
+  </section>
+
+  <!-- ==================== SLIDE 17 ==================== -->
+  <section id="slide-17" class="slide-card">
+    <div class="slide-head">
+      <div>
+        <div class="kicker">SLIDE 17 · RUST PERFORMANCE</div>
+        <h3>Where Rust Saves Work: Pre-Sorted Slices &amp; Zero-Cost <code>TraceSink</code></h3>
+      </div>
+      <span class="source-badge">nibli-reason/src/reasoning.rs:2328,3110 · lib.rs:1086</span>
+    </div>
+
+    <p>
+      Iterative deepening tries depth limit <code>1</code>, then <code>2</code>, ..., up to
+      <code>configured_max</code>. Building and throwing away proof trees on every failed probe depth
+      wastes allocations. Nibli solves this with three Rust-specific techniques:
+    </p>
+
+    <div class="controls" id="s17-controls">
+      <button class="active" data-mode="borrow">1. Pre-sorted Rule Slices</button>
+      <button data-mode="noop">2. Phase 1: NoOpSink (Verdict Probe)</button>
+      <button data-mode="record">3. Phase 2: RecordingSink (Single Build)</button>
+    </div>
+    <div class="trace-box" id="s17-view"></div>
+
+    <table class="spec">
+      <thead>
+        <tr>
+          <th>Mechanism</th>
+          <th>Where in Code</th>
+          <th>Cost Avoided</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>sort_rule_bucket</code> + <code>matching_rules_typed</code></td>
+          <td><code>reasoning.rs:2328–2349</code></td>
+          <td>Zero <code>Vec</code> cloning and zero per-call sorting on every backward-chaining goal visit; borrows <code>&amp;'a [Arc&lt;UniversalRuleRecord&gt;]</code>.</td>
+        </tr>
+        <tr>
+          <td><code>trait TraceSink { const RECORDING: bool; }</code></td>
+          <td><code>reasoning.rs:3110–3168</code></td>
+          <td>Monomorphization turns <code>if S::RECORDING</code> into a compile-time constant. For zero-sized <code>NoOpSink</code>, LLVM eliminates the entire proof-recording branch and all <code>ProofStep</code> allocations.</td>
+        </tr>
+        <tr>
+          <td>Two-phase iterative deepening + <code>pred_cache</code> + <code>depth_cut_table</code></td>
+          <td><code>lib.rs:1120–1154</code>, <code>reasoning.rs:2408–2438</code></td>
+          <td>Phase 1 finds <code>resolving_depth</code> with <code>NoOpSink</code> and warms the predicate cache; Phase 2 allocates the proof tree exactly once at that depth.</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <!-- ==================== SLIDE 18 ==================== -->
+  <section id="slide-18" class="slide-card">
+    <div class="slide-head">
+      <div>
+        <div class="kicker">SLIDE 18 · PORTABILITY</div>
+        <h3>Inside the WebAssembly Playground &amp; Three-Target Parity</h3>
+      </div>
+      <span class="source-badge">nibli-ui · nibli-pipeline · nibli-host</span>
+    </div>
+
+    <p>
+      Because Nibli is pure safe Rust with no C/C++ FFI solver dependencies (unlike embedding Z3 or
+      CVC5), the exact same <code>CoreSession</code> compiles to three runtimes and produces
+      <strong>byte-identical 24-step proof traces</strong> on the syllogism benchmark:
+    </p>
+
+    <div class="controls" id="s18-controls">
+      <button class="active" data-target="native">Native Rust (nibli-engine)</button>
+      <button data-target="web">Browser Wasm (Dioxus / wasm32-unknown-unknown)</button>
+      <button data-target="wasi">WASI Preview 2 (Wasmtime + Fuel)</button>
+    </div>
+    <div class="trace-box" id="s18-view"></div>
+  </section>
+
+  <!-- ==================== SLIDES 19 & 20 ==================== -->
+  <section id="slide-19" class="slide-card">
+    <div class="slide-head">
+      <div>
+        <div class="kicker">SLIDES 19 &amp; 20 · AUTHORIZATION IN PRODUCTION</div>
+        <h3><code>nibli-auth</code> Owner Rule &amp; Live Axum Handler Simulator</h3>
+      </div>
+      <span class="source-badge">nibli-auth/src/lib.rs · axum_ext.rs · examples/auth-axum</span>
+    </div>
+
+    <p>
+      Slide 19–20 turns the syllogism machinery into production HTTP authorization. Each Axum worker
+      thread keeps a warm thread-local <code>Authorizer</code> (<code>nibli_auth::tls</code>) with the
+      built-in policy loaded once, because the underlying KB is <code>!Send</code>. Per-request facts
+      from the application database are asserted ephemerally via <code>with_context</code> and always
+      retracted before returning.
+    </p>
+
+    <pre><span class="cm">// Built-in owner rule (Slide 19)</span>
+<span class="kw">all</span> <span class="ty">$a</span>, <span class="ty">$r</span>: owns(<span class="ty">$a</span>, <span class="ty">$r</span>) -&gt; authorized(<span class="ty">$a</span>, <span class="st">"update"</span>, <span class="ty">$r</span>).
+
+<span class="cm">// Axum PUT handler (Slide 20 · examples/auth-axum/src/main.rs)</span>
+<span class="kw">let</span> d = require(&amp;agent, <span class="st">"update"</span>, &amp;object, &amp;ctx)?;   <span class="cm">// calls tls::can → Ok(Decision) or Err(403)</span></pre>
+
+    <div class="panel" style="margin-top:14px;">
+      <h4>Interactive Axum Simulator — Test a Request Against <code>/docs/Doc1</code></h4>
+      <div class="controls" id="axum-agents">
+        <span style="font-family:var(--mono);font-size:12px;color:var(--muted)">X-Agent:</span>
+        <button class="active" data-agent="Alice">Alice (owner)</button>
+        <button data-agent="Bob">Bob (empty ctx)</button>
+        <button data-agent="Carol">Carol (admin role)</button>
+        <button data-agent="Dave">Dave (same tenant)</button>
+      </div>
+      <div class="controls" id="axum-methods">
+        <span style="font-family:var(--mono);font-size:12px;color:var(--muted)">Endpoint:</span>
+        <button class="active" data-method="PUT">PUT /docs/Doc1 (verdict path)</button>
+        <button data-method="GET">GET /docs/Doc1?explain=true (proof path)</button>
+      </div>
+      <div class="trace-box" id="axum-output"></div>
+    </div>
+  </section>
+
+  <!-- ==================== SLIDE 21 ==================== -->
+  <section id="slide-21" class="slide-card">
+    <div class="slide-head">
+      <div>
+        <div class="kicker">SLIDE 21 · DOMAIN CASE STUDIES</div>
+        <h3>Scoped Consent &amp; Polypharmacy Medication Review</h3>
+      </div>
+      <span class="source-badge">Playground presets · Case-scoped KR</span>
+    </div>
+
+    <p>
+      Both teaching presets reuse the exact same variable-binding and proof-trace mechanics — ensuring
+      that a rule cannot accidentally stitch together facts from two different cases or two different
+      patients:
+    </p>
+
+    <div class="grid-2">
+      <div class="panel">
+        <h4>1. Consent for a Processing Case</h4>
+        <p style="font-size:13.5px;color:var(--muted);margin-top:0;">
+          Permission is bound across <strong>controller</strong>, <strong>person</strong>,
+          <strong>records</strong>, <strong>case</strong>, and <strong>purpose</strong> via shared
+          variables in the rule conditions. Changing <code>CaseA</code> to <code>CaseB</code> or
+          swapping the purpose breaks unification and returns closed-world <code>FALSE</code> (no witness).
+        </p>
+        <div class="pill coral">Same variables = same case scope</div>
+      </div>
+      <div class="panel">
+        <h4>2. Polypharmacy Review Flag</h4>
+        <p style="font-size:13.5px;color:var(--muted);margin-top:0;">
+          A candidate drug pair triggers a <code>review_duty</code> only when: (a) both drugs share a
+          metabolic/clinical pathway, and (b) exposure to both drugs binds to the <strong>same patient</strong>
+          and <strong>same episode</strong>. Another patient's exposure cannot unify to complete the pair.
+        </p>
+        <div class="pill mint">Auditable clinical flag → exact source lines</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== SLIDES 22 & 23 ==================== -->
+  <section id="slide-22" class="slide-card">
+    <div class="slide-head">
+      <div>
+        <div class="kicker">SLIDES 22 &amp; 23 · NEXT STEPS</div>
+        <h3>The Book &amp; Try the Syllogism Yourself</h3>
+      </div>
+      <span class="source-badge">Ultimate Neuro-Symbolic Reasoning for AI Engineers</span>
+    </div>
+
+    <div class="grid-2">
+      <div class="panel">
+        <h4>The Book (Orange AVA)</h4>
+        <p style="margin:0 0 8px;"><strong>Ultimate Neuro-Symbolic Reasoning for AI Engineers</strong></p>
+        <p style="margin:0;font-size:13.5px;color:var(--muted);">
+          <em>Auditable Reasoning Engines with Logic, Proof Traces, and WebAssembly</em> — uses Nibli
+          as the running case study from Adam's syllogism through consent, polypharmacy review,
+          formal Lean 4 verdict-combining laws, and browser Wasm deployment.
+        </p>
+      </div>
+      <div class="panel">
+        <h4>Live Browser Playground</h4>
+        <p style="margin:0 0 10px;font-size:13.5px;color:var(--muted);">
+          Open the Dioxus WebAssembly playground, select the <strong>Syllogism</strong> preset, run
+          <code>eats(Adam).</code> to expand the proof back to <code>[given] adam is a dog</code>, then
+          switch to <code>bird(Adam).</code> to inspect the closed-world <code>ExistsFailed</code> record.
+        </p>
+        <a href="https://dhilipsiva.dev/nibli-playground/" target="_blank" rel="noopener"
+           style="display:inline-block;font-family:var(--mono);font-size:12.5px;color:#0b0b10;background:var(--mint);padding:8px 14px;border-radius:7px;text-decoration:none;font-weight:700;">
+          Open dhilipsiva.dev/nibli-playground ↗
+        </a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+// ─── Slide 11: UniversalRuleRecord Field Explorer ──────────────────────────
+const URR_FIELDS = [
+  {
+    name: "identity",
+    type: "Arc<RuleIdentity>",
+    short: "Semantic deduplication key",
+    desc: "Collision-safe structural identity computed from kind, pattern variables, conditions, conclusions, NAF groups, and forward flag. Human labels and priorities are excluded so re-asserting the same logical rule attaches a second citation instead of duplicating execution.",
+    example: "RuleIdentity { kind: Conditional, heads: [eats, eats_x1, eats_x2], ... }"
+  },
+  {
+    name: "label",
+    type: "String",
+    short: "Human-readable proof label",
+    desc: "Stored for proof rendering (e.g. \"animal → eats\"). Never used for lookup or deduplication.",
+    example: "\"animal → eats\""
+  },
+  {
+    name: "typed_conditions",
+    type: "Vec<StoredFact>",
+    short: "Antecedent templates with PatternVars",
+    desc: "The compiled left-hand side of the rule. Uses GroundTerm::PatternVar for both the quantified individual (x__v0) and the condition's event variable (ev__0). Every entry is checked recursively once bindings are substituted.",
+    example: "[Bare(animal(ev__0)), Bare(animal_x1(ev__0, x__v0)), Bare(animal_x2(ev__0, _))]"
+  },
+  {
+    name: "typed_conclusions",
+    type: "Vec<StoredFact>",
+    short: "Conclusion templates + index keys",
+    desc: "The compiled heads this rule can derive. The conclusion's event is a dependent Skolem function sk_3(x__v0) tied to the quantified individual. At registration, this rule is inserted into universal_rules[rel] for each distinct head relation (eats, eats_x1, eats_x2).",
+    example: "[Bare(eats(sk_3(x__v0))), Bare(eats_x1(sk_3(x__v0), x__v0)), Bare(eats_x2(sk_3(x__v0), _))]"
+  },
+  {
+    name: "pattern_var_names",
+    type: "Vec<String>",
+    short: "Bound vs. unbound event vars",
+    desc: "Lists all pattern variables appearing in the rule. During backward chaining, any variable starting with \"ev__\" that wasn't bound by unifying the conclusion is resolved lazily by search_event_bindings.",
+    example: "[\"x__v0\", \"ev__0\"]"
+  },
+  {
+    name: "negated_condition_indices / negated_exists_groups",
+    type: "Vec<usize> / Vec<NegatedExistsGroup>",
+    short: "Stratified negation-as-failure",
+    desc: "Marks conditions under negation (evaluated via NAF). Registration feeds negative edges into pred_dep_graph and runs check_stratification so unstratifiable cycles through negation are rejected atomically.",
+    example: "[] (empty for positive rules like eats(every animal).)"
+  },
+  {
+    name: "forward / priority",
+    type: "bool / u32",
+    short: "Execution mode & pre-sorted bucket order",
+    desc: "forward=false means backward-chain on demand. priority (default 0) orders defeasible rules descending inside each universal_rules bucket via sort_rule_bucket at registration time — never re-sorted during queries.",
+    example: "forward: false, priority: 0  ·  Source citation: #1/0 (Assertion #1, rule 0)"
+  }
+];
+
+function initSlide11() {
+  const list = document.getElementById("urr-fields");
+  const detail = document.getElementById("urr-detail");
+  function render(idx) {
+    list.innerHTML = "";
+    URR_FIELDS.forEach((f, i) => {
+      const div = document.createElement("div");
+      div.className = "field-row" + (i === idx ? " selected" : "");
+      div.innerHTML = `<span>${esc(f.name)}</span><span style="color:var(--lav);font-size:11px;">${esc(f.type)}</span>`;
+      div.onclick = () => render(i);
+      list.appendChild(div);
+    });
+    const f = URR_FIELDS[idx];
+    detail.innerHTML = `
+      <div class="step-tag">${esc(f.type)}</div>
+      <div class="step-title" style="font-family:var(--mono);font-size:17px;">${esc(f.name)}</div>
+      <p style="margin:6px 0 12px;font-size:13.5px;color:var(--ink);">${esc(f.desc)}</p>
+      <div style="font-family:var(--mono);font-size:11.5px;color:var(--muted);margin-bottom:4px;">In Assertion #1 (eats(every animal).):</div>
+      <pre style="margin:0;white-space:pre-wrap;word-break:break-word;">${esc(f.example)}</pre>
+    `;
+  }
+  render(2);
+}
+
+// ─── Slide 12: UI → CoreSession Stepper ────────────────────────────────────
+const S12_STEPS = [
+  {
+    tag: "Step 1 · nibli-ui/src/main.rs:692",
+    title: "admit_kb(kb_text) creates an isolated CoreSession",
+    body: "The Dioxus handler allocates a brand-new CoreSession::new(), trims each line, skips empty lines and `#` comments, and runs the KR linter for non-fatal diagnostics.",
+    kv: [
+      ["Input", "kb_text (3 statements + comments)"],
+      ["Session state", "Fresh CoreSession (0 assertions)"],
+      ["Skipped lines", "Blank lines and `#` English comments"]
+    ]
+  },
+  {
+    tag: "Step 2 · nibli-session/src/lib.rs:337",
+    title: "session.assert_text(line) compiles, validates, and commits",
+    body: "For each statement, CoreSession compiles text → AstBuffer → LogicBuffer, rejects query-only nodes (CountNode / executable ComputeNode), splits multi-root buffers, and opens a KB transaction to assign sequential source IDs.",
+    kv: [
+      ["Assertion #0", "animal(every dog).  → UniversalRuleRecord (bucket: animal, animal_x1, animal_x2)"],
+      ["Assertion #1", "eats(every animal). → UniversalRuleRecord (bucket: eats, eats_x1, eats_x2)"],
+      ["Assertion #2", "dog(Adam).          → 3 ground facts (dog(sk_4), dog_x1(sk_4, adam), dog_x2(sk_4, _))"]
+    ]
+  },
+  {
+    tag: "Step 3 · Fail-Closed Boundary",
+    title: "A bad line discards the whole candidate session",
+    body: "If any line fails syntax, semantic, or stratification checks, admit_kb immediately returns Err(status) and drops the isolated CoreSession. A query can never execute against a half-loaded knowledge base.",
+    kv: [
+      ["Guarantee", "Atomic all-or-nothing admission"],
+      ["On error", "status.errors = 1, status.asserted = 0, candidate dropped"]
+    ]
+  },
+  {
+    tag: "Step 4 · Read-Only Query Compilation",
+    title: "session.query_text_with_proof(\"eats(Adam).\")",
+    body: "The query string passes through the query compiler into its own separate LogicBuffer. The KB's assertion registry is untouched — before and after the query, the session still holds the exact same three assertion IDs (#0, #1, #2).",
+    kv: [
+      ["Query buffer", "LogicBuffer { nodes: 6, roots: [5] }"],
+      ["KB mutation", "None (ephemeral caches only)"],
+      ["Return value", "(QueryResult::True, ProofTrace { steps: 24, root: 23, ... })"]
+    ]
+  }
+];
+
+function initSlide12() {
+  const btns = document.querySelectorAll("#s12-controls button");
+  const view = document.getElementById("s12-view");
+  function show(i) {
+    btns.forEach((b, idx) => b.classList.toggle("active", idx === i));
+    const s = S12_STEPS[i];
+    view.innerHTML = `
+      <div class="step-tag">${s.tag}</div>
+      <div class="step-title">${s.title}</div>
+      <p style="margin:0;font-size:14px;color:var(--muted);">${s.body}</p>
+      <div class="kv-grid">${s.kv.map(([k,v]) => `<div class="k">${esc(k)}</div><div>${esc(v)}</div>`).join("")}</div>
+    `;
+  }
+  btns.forEach((b, i) => b.onclick = () => show(i));
+  show(0);
+}
+
+// ─── Slide 13: Interactive LogicBuffer Explorer ────────────────────────────
+const LB_NODES = [
+  { id: 0, expr: "Predicate(\"eats\", [Var(\"_ev0\")])", compact: "eats(_ev0)", tag: "// event var", children: [], desc: "Asserts that _ev0 is an event of the predicate `eats`. Leaf node (no children)." },
+  { id: 1, expr: "Predicate(\"eats_x1\", [Var(\"_ev0\"), Const(\"adam\")])", compact: "eats_x1(_ev0, adam)", tag: "// x1: eater", children: [], desc: "Binds place 1 (the eater) of that exact same event `_ev0` to the normalized constant `adam`." },
+  { id: 2, expr: "AndNode((0, 1))", compact: "And(0, 1)", tag: "// node[0,1]", children: [0, 1], desc: "Conjunction of node[0] and node[1]: `_ev0` is an eating event AND its eater is `adam`." },
+  { id: 3, expr: "Predicate(\"eats_x2\", [Var(\"_ev0\"), Unspecified])", compact: "eats_x2(_ev0, _)", tag: "// x2: food", children: [], desc: "Place 2 (the food eaten) is explicitly `LogicalTerm::Unspecified` — matching open arity from the English premises." },
+  { id: 4, expr: "AndNode((2, 3))", compact: "And(2, 3)", tag: "// node[2,3]", children: [2, 3], desc: "Conjunction of node[2] and node[3]: combines the event, eater=adam, and unspecified food into one flat body." },
+  { id: 5, expr: "ExistsNode((\"_ev0\", 4))", compact: "Exists(_ev0, 4)", tag: "// ROOT → node[4]", children: [4], desc: "Root node (`roots = [5]`). Asks: does there exist any event witness `_ev0` in the KB or derivable via rules that satisfies node[4]?" }
+];
+
+function initSlide13() {
+  const container = document.getElementById("lb-nodes");
+  const detail = document.getElementById("lb-detail");
+  function select(idx) {
+    const cur = LB_NODES[idx];
+    container.innerHTML = "";
+    LB_NODES.forEach((n, i) => {
+      const div = document.createElement("div");
+      let cls = "node-row";
+      if (i === idx) cls += " selected";
+      else if (cur.children.includes(i)) cls += " child-hl";
+      div.className = cls;
+      div.innerHTML = `
+        <span style="color:var(--lav)">node[${n.id}]</span>
+        <span>${n.compact}</span>
+        <span style="font-size:11px;color:var(--muted)">${n.tag}</span>
+      `;
+      div.onclick = () => select(i);
+      container.appendChild(div);
+    });
+    detail.innerHTML = `
+      <div class="step-tag">Index ${cur.id} ${cur.id === 5 ? "· ROOT" : ""}</div>
+      <div class="step-title" style="font-family:var(--mono);font-size:16px;">${cur.compact}</div>
+      <p style="margin:4px 0 10px;font-size:13.5px;">${cur.desc}</p>
+      <div style="font-family:var(--mono);font-size:11.5px;color:var(--mint);">Rust variant:</div>
+      <pre style="margin:4px 0 0;">LogicNode::${cur.expr}</pre>
+      <div style="margin-top:8px;font-family:var(--mono);font-size:12px;color:var(--muted);">
+        Direct child indices: ${cur.children.length ? cur.children.map(c => `<span class="pill mint">node[${c}]</span>`).join(" ") : "none (leaf predicate)"}
+      </div>
+    `;
+  }
+  select(5);
+}
+
+// ─── Slide 14: Backward Chaining Stepper ───────────────────────────────────
+const S14_STEPS = [
+  {
+    tag: "Step 1 · Existential Witness Search",
+    title: "Evaluating Exists(_ev0, 4) produces witness sk_3(adam)",
+    body: "The existential evaluator collects candidate event terms from domain members and SkolemFn entries registered by rules. Rule #1 registered sk_3(·), so for domain member `adam` it tests `_ev0 = sk_3(adam)` across the three conjuncts: eats(sk_3(adam)), eats_x1(sk_3(adam), adam), eats_x2(sk_3(adam), _).",
+    kv: [
+      ["Goal atom", "eats(sk_3(adam))"],
+      ["Depth / visited", "depth = 0 · visited = { eats(sk_sentinel) }"],
+      ["Direct fact check", "inner.fact_store.contains(goal) → false"]
+    ]
+  },
+  {
+    tag: "Step 2 · reasoning.rs:2336",
+    title: "matching_rules_typed borrows the pre-sorted \"eats\" bucket",
+    body: "Rather than scanning every rule in the KB, Rust hashes the goal's relation name \"eats\" into `inner.universal_rules` and borrows `&[Arc<UniversalRuleRecord>]` directly — zero cloning, zero sorting.",
+    kv: [
+      ["Rust call", "matching_rules_typed(match_fact, &inner.universal_rules)"],
+      ["Bucket hit", "universal_rules[\"eats\"] → [Rule #1/0: eats(every animal).]"],
+      ["Allocation", "0 bytes (borrowed slice)"]
+    ]
+  },
+  {
+    tag: "Step 3 · kb.rs:2581 → kb.rs:1084",
+    title: "unify_facts_with_witness_congruence binds x__v0 → adam",
+    body: "Matches the rule conclusion template `eats(sk_3(x__v0))` against concrete goal `eats(sk_3(adam))`. Structural recursion matches SkolemFn symbol `sk_3` and binds `PatternVar(\"x__v0\")` to `Constant(\"adam\")`.",
+    kv: [
+      ["Template", "eats(sk_3(x__v0))"],
+      ["Concrete goal", "eats(sk_3(adam))"],
+      ["Bindings produced", "{ \"x__v0\" => Constant(\"adam\") }"]
+    ]
+  },
+  {
+    tag: "Step 4 · reasoning.rs:3395",
+    title: "Unbound event var ev__0 + substitute_fact → animal subgoals (depth 1)",
+    body: "Rule #1's condition mentions `ev__0` (an animal event) which wasn't in the conclusion. `search_event_bindings` lazily tries candidate event terms (finding `sk_1(adam)` from rule #0), substitutes `{x__v0 => adam, ev__0 => sk_1(adam)}` into all 3 conditions, and calls `check_predicate_in_kb_typed(..., depth + 1, visited)`.",
+    kv: [
+      ["Substituted subgoals", "animal(sk_1(adam)), animal_x1(sk_1(adam), adam), animal_x2(sk_1(adam), _)"],
+      ["Next depth", "depth = 1"]
+    ]
+  },
+  {
+    tag: "Step 5 · Recursive Backward Chain",
+    title: "Rule #0 (animal(every dog).) reduces animal → dog (depth 2)",
+    body: "At depth 1, `matching_rules_typed` borrows `universal_rules[\"animal\"]` (Rule #0/0), unifies `x__v0 => adam`, finds event candidate `ev__0 => sk_4` (the stored dog event), and recurses to depth 2 checking `dog(sk_4)`, `dog_x1(sk_4, adam)`, and `dog_x2(sk_4, _)`.",
+    kv: [
+      ["Rule applied", "KB #0/0: animal(every dog)."],
+      ["Substituted subgoals", "dog(sk_4), dog_x1(sk_4, adam), dog_x2(sk_4, _)"],
+      ["Next depth", "depth = 2"]
+    ]
+  },
+  {
+    tag: "Step 6 · Base Case + Cycle Sentinel",
+    title: "fact_store.contains succeeds; visited prevents infinite loops",
+    body: "All three `dog` atoms are direct hits in `inner.fact_store` (Assertion #2). Meanwhile, `visited` tracks `cycle_key(fact)` (normalizing generated Skolem events to a sentinel so recursive event generation can't bypass cycle detection) and removes each key on unwind.",
+    kv: [
+      ["Base check", "typed_fact_is_stored(dog(sk_4)) → QueryResult::True"],
+      ["Unwind", "animal(...) holds → eats(...) holds → Exists(_ev0, 4) = True"],
+      ["Resolving depth", "depth = 2 (depth 1 probe hit ResourceExceeded(Depth))"]
+    ]
+  }
+];
+
+function initSlide14() {
+  const btns = document.querySelectorAll("#s14-controls button");
+  const view = document.getElementById("s14-view");
+  function show(i) {
+    btns.forEach((b, idx) => b.classList.toggle("active", idx === i));
+    const s = S14_STEPS[i];
+    view.innerHTML = `
+      <div class="step-tag">${s.tag}</div>
+      <div class="step-title">${s.title}</div>
+      <p style="margin:0;font-size:14px;color:var(--muted);">${s.body}</p>
+      <div class="kv-grid">${s.kv.map(([k,v]) => `<div class="k">${esc(k)}</div><div>${esc(v)}</div>`).join("")}</div>
+    `;
+  }
+  btns.forEach((b, i) => b.onclick = () => show(i));
+  show(0);
+}
+
+// ─── Slide 15: Interactive 24-Step ProofTrace Explorer ─────────────────────
+const PROOF_STEPS = [
+  { id: 0,  kind: "Asserted",       fact: "dog(sk_4)",                   cite: "KB #2",   children: [],          note: "Given dog event from Assertion #2 (`dog(Adam).`)." },
+  { id: 1,  kind: "Asserted",       fact: "dog_x1(sk_4, adam)",          cite: "KB #2",   children: [],          note: "Given place 1 (the dog = adam) from Assertion #2." },
+  { id: 2,  kind: "Asserted",       fact: "dog_x2(sk_4, _)",             cite: "KB #2",   children: [],          note: "Given place 2 (unspecified breed) from Assertion #2." },
+  { id: 3,  kind: "Derived",        fact: "animal(sk_1(adam))",          cite: "KB #0/0", children: [0, 1, 2],   note: "Rule #0 (`animal(every dog).`) derives the animal event from steps 0, 1, 2." },
+  { id: 4,  kind: "ProofRef",       fact: "dog(sk_4) → step[0]",         cite: "memo",    children: [0],         note: "Memo hit! Reuses step[0] instead of duplicating the dog(sk_4) leaf." },
+  { id: 5,  kind: "ProofRef",       fact: "dog_x1(sk_4, adam) → step[1]",cite: "memo",    children: [1],         note: "Memo hit reusing step[1]." },
+  { id: 6,  kind: "ProofRef",       fact: "dog_x2(sk_4, _) → step[2]",   cite: "memo",    children: [2],         note: "Memo hit reusing step[2]." },
+  { id: 7,  kind: "Derived",        fact: "animal_x1(sk_1(adam), adam)", cite: "KB #0/0", children: [4, 5, 6],   note: "Rule #0 derives place 1 of the animal event (the animal is adam)." },
+  { id: 8,  kind: "ProofRef",       fact: "dog(sk_4) → step[0]",         cite: "memo",    children: [0],         note: "Memo hit reusing step[0]." },
+  { id: 9,  kind: "ProofRef",       fact: "dog_x1(sk_4, adam) → step[1]",cite: "memo",    children: [1],         note: "Memo hit reusing step[1]." },
+  { id: 10, kind: "ProofRef",       fact: "dog_x2(sk_4, _) → step[2]",   cite: "memo",    children: [2],         note: "Memo hit reusing step[2]." },
+  { id: 11, kind: "Derived",        fact: "animal_x2(sk_1(adam), _)",    cite: "KB #0/0", children: [8, 9, 10],  note: "Rule #0 derives place 2 of the animal event (species open)." },
+  { id: 12, kind: "Derived",        fact: "eats(sk_3(adam))",            cite: "KB #1/0", children: [3, 7, 11],  note: "Rule #1 (`eats(every animal).`) takes the animal event + 2 places [3, 7, 11] and derives the eating event." },
+  { id: 13, kind: "ProofRef",       fact: "animal(sk_1(adam)) → step[3]",cite: "memo",    children: [3],         note: "Memo hit reusing step[3]." },
+  { id: 14, kind: "ProofRef",       fact: "animal_x1(...) → step[7]",    cite: "memo",    children: [7],         note: "Memo hit reusing step[7]." },
+  { id: 15, kind: "ProofRef",       fact: "animal_x2(...) → step[11]",   cite: "memo",    children: [11],        note: "Memo hit reusing step[11]." },
+  { id: 16, kind: "Derived",        fact: "eats_x1(sk_3(adam), adam)",   cite: "KB #1/0", children: [13, 14, 15],note: "Rule #1 derives place 1 of eating: the eater is adam." },
+  { id: 17, kind: "Conjunction",    fact: "eats(...) ∧ eats_x1(...)",    cite: "node[2]", children: [12, 16],    note: "Matches LogicBuffer node[2] = And(0, 1)." },
+  { id: 18, kind: "ProofRef",       fact: "animal(sk_1(adam)) → step[3]",cite: "memo",    children: [3],         note: "Memo hit reusing step[3]." },
+  { id: 19, kind: "ProofRef",       fact: "animal_x1(...) → step[7]",    cite: "memo",    children: [7],         note: "Memo hit reusing step[7]." },
+  { id: 20, kind: "ProofRef",       fact: "animal_x2(...) → step[11]",   cite: "memo",    children: [11],        note: "Memo hit reusing step[11]." },
+  { id: 21, kind: "Derived",        fact: "eats_x2(sk_3(adam), _)",      cite: "KB #1/0", children: [18, 19, 20],note: "Rule #1 derives place 2 of eating: food remains unspecified." },
+  { id: 22, kind: "Conjunction",    fact: "And(node[2], node[3])",       cite: "node[4]", children: [17, 21],    note: "Matches LogicBuffer node[4] = And(2, 3)." },
+  { id: 23, kind: "ExistsWitness",  fact: "witness _ev0 = sk_3(adam)",   cite: "ROOT",    children: [22],        note: "Root step (`root = 23`): closes `Exists(_ev0, 4)` with witness `sk_3(adam)`. The UI collapses steps 0–23 into the 3-line readable tree." }
+];
+
+function initSlide15() {
+  const list = document.getElementById("proof-list");
+  const detail = document.getElementById("proof-detail");
+  function select(idx) {
+    const cur = PROOF_STEPS[idx];
+    const parents = PROOF_STEPS.filter(s => s.children.includes(idx)).map(s => s.id);
+    list.innerHTML = "";
+    PROOF_STEPS.forEach((s, i) => {
+      const div = document.createElement("div");
+      let cls = "pstep";
+      if (i === idx) cls += " selected";
+      else if (cur.children.includes(i)) cls += " dep-hl";
+      else if (parents.includes(i)) cls += " parent-hl";
+      div.className = cls;
+      const badgeColor = s.kind === "Asserted" ? "var(--mint)" : s.kind === "Derived" ? "var(--coral)" : s.kind === "ExistsWitness" ? "var(--amber)" : "var(--muted)";
+      div.innerHTML = `
+        <span style="color:var(--lav)">step[${s.id}]</span>
+        <span><strong style="color:${badgeColor}">${s.kind}</strong> ${s.fact}</span>
+        <span style="color:var(--muted);font-size:11px;">${s.cite}</span>
+      `;
+      div.onclick = () => select(i);
+      list.appendChild(div);
+    });
+    detail.innerHTML = `
+      <div class="step-tag">step[${cur.id}] · ${cur.kind} · ${cur.cite}</div>
+      <div class="step-title" style="font-family:var(--mono);font-size:16px;">${cur.fact}</div>
+      <p style="margin:6px 0 12px;font-size:13.5px;">${cur.note}</p>
+      <div class="kv-grid">
+        <div class="k">Direct children</div>
+        <div>${cur.children.length ? cur.children.map(c => `<span class="pill mint">step[${c}]</span>`).join(" ") : "none (leaf)"}</div>
+        <div class="k">Cited by parents</div>
+        <div>${parents.length ? parents.map(p => `<span class="pill lav">step[${p}]</span>`).join(" ") : "none (root step)"}</div>
+        <div class="k">Why ProofRef?</div>
+        <div><code>RecordingSink</code> keeps a <code>memo: HashMap&lt;StoredFact, u32&gt;</code> so an already-proved fact emits a tiny <code>ProofRef</code> index instead of re-deriving its subtree.</div>
+      </div>
+    `;
+  }
+  select(12);
+}
+
+// ─── Slide 16: Four-Valued Verdict Explorer ────────────────────────────────
+const S16_CASES = {
+  bird: {
+    pill: '<span class="pill red">QueryResult::False</span> <span class="pill amber">cwa_false = true</span>',
+    title: "bird(Adam). — Exhaustive search found no witness",
+    body: "The `bird` rule bucket is empty and the fact store only holds `dog(sk_4)`. `try_backward_chain_core` finishes with `best_result = None`, falling back to `best_result.unwrap_or(QueryResult::False)`. The trace emits a single step: `ProofRule::ExistsFailed { holds: false, children: [] }` and flags `cwa_false = true` to warn callers this is a closed-world absence of evidence, not an explicit negative assertion.",
+    code: `ProofTrace {
+  steps: [ProofStep { rule: ProofRule::ExistsFailed, holds: false, children: [] }],
+  root: 0,
+  naf_dependent: false,
+  cwa_false: true,
+}`
+  },
+  depth: {
+    pill: '<span class="pill amber">QueryResult::ResourceExceeded(Depth)</span>',
+    title: "eats(Adam). at max_chain_depth = 1 — Search stopped at boundary",
+    body: "eats → animal is 1 hop, animal → dog is a 2nd hop. At `depth == max_chain_depth`, Nibli checks whether any rule conclusion can still unify with `animal(...)`. Since Rule #0 unifies, the engine refuses to lie with `False` and returns `ResourceExceeded(Depth)`. During iterative deepening, this signals Phase 1 to bump `depth_limit` to 2.",
+    code: `if depth >= inner.max_chain_depth {
+    if !any_rule_conclusion_unifies(fact, inner) {
+        return (QueryResult::False, None); // definitively unprovable at any depth
+    }
+    return (QueryResult::ResourceExceeded(ResourceKind::Depth), None);
+}`
+  },
+  cycle: {
+    pill: '<span class="pill lav">QueryResult::Unknown(CycleCut)</span>',
+    title: "Cyclic rules — Active goal revisited on the call stack",
+    body: "If rules form a loop (e.g. `dog(x) ↔ animal(x)`), `visited.insert(cycle_key(fact))` returns `false`. The evaluator bumps `cycle_cut_epoch` (preventing path-dependent results from poisoning the depth-cut table) and returns `Unknown(CycleCut)`. Callers can immediately distinguish a cycle cut from a clean `False`.",
+    code: `if !visited.insert(cycle_key(fact)) {
+    inner.cycle_cut_epoch.set(inner.cycle_cut_epoch.get() + 1);
+    return (QueryResult::Unknown(UnknownReason::CycleCut), None);
+}`
+  },
+  eats: {
+    pill: '<span class="pill mint">QueryResult::True</span> <span class="pill mint">cwa_false = false</span>',
+    title: "eats(Adam). at max_chain_depth = 2 — Monotonic proof found",
+    body: "At depth 2, the chain `eats → animal → dog` hits the stored fact from Assertion #2. Both `naf_dependent` and `cwa_false` are `false`: this proof is strictly monotonic — adding more facts to the KB can never invalidate it.",
+    code: `ProofTrace {
+  steps: [ /* 24 steps: 0..=23 */ ],
+  root: 23,
+  naf_dependent: false,
+  cwa_false: false,
+}`
+  }
+};
+
+function initSlide16() {
+  const btns = document.querySelectorAll("#s16-controls button");
+  const view = document.getElementById("s16-view");
+  function show(key) {
+    btns.forEach(b => b.classList.toggle("active", b.dataset.case === key));
+    const c = S16_CASES[key];
+    view.innerHTML = `
+      <div style="margin-bottom:8px;">${c.pill}</div>
+      <div class="step-title">${c.title}</div>
+      <p style="margin:0 0 12px;font-size:14px;color:var(--muted);">${c.body}</p>
+      <pre style="margin:0;white-space:pre-wrap;">${esc(c.code)}</pre>
+    `;
+  }
+  btns.forEach(b => b.onclick = () => show(b.dataset.case));
+  show("bird");
+}
+
+// ─── Slide 17: Performance Mode Explorer ───────────────────────────────────
+const S17_MODES = {
+  borrow: {
+    tag: "Write-Time Sorting · Zero-Copy Lookup",
+    title: "matching_rules_typed borrows &[Arc<UniversalRuleRecord>]",
+    body: "Rule registration is rare; backward-chaining goal visits happen thousands of times per query. By calling `sort_rule_bucket` at registration/mutation time, the hot path simply hashes the predicate name and returns a borrowed slice.",
+    code: `pub(super) fn matching_rules_typed<'a>(
+    fact: &StoredFact,
+    universal_rules: &'a HashMap<String, Vec<Arc<UniversalRuleRecord>>>,
+) -> &'a [Arc<UniversalRuleRecord>] {
+    universal_rules.get(fact.relation()).map(Vec::as_slice).unwrap_or(&[])
+}`
+  },
+  noop: {
+    tag: "Phase 1 · Monomorphized Dead-Code Elimination",
+    title: "NoOpSink probes depths 1..=N with zero trace allocations",
+    body: "`try_backward_chain_core<S: TraceSink>` is generic over `S`. Because `NoOpSink::RECORDING` is a `const bool = false`, rustc/LLVM constant-folds `if S::RECORDING { emit_derived(...) }` away completely. Depth 1 returns `ResourceExceeded(Depth)`, depth 2 returns `True` — warming `pred_cache` without allocating a single `ProofStep`.",
+    code: `struct NoOpSink;
+impl TraceSink for NoOpSink {
+    const RECORDING: bool = false; // LLVM eliminates recording branches
+    #[inline(always)] fn push(&mut self, _: ProofStep) -> u32 { 0 }
+    #[inline(always)] fn trace_child(&mut self, ...) -> u32 { 0 }
+}`
+  },
+  record: {
+    tag: "Phase 2 · Single Pass at resolving_depth",
+    title: "RecordingSink builds the 24-step ProofTrace exactly once",
+    body: "Once Phase 1 finds `resolving_depth = 2`, Phase 2 runs `try_backward_chain_core<RecordingSink>` once at depth 2. It shares the exact same rule-firing semantics as Phase 1, records `sources` and `children`, and uses `memo: HashMap<StoredFact, u32>` to emit `ProofRef` pointers for repeated subgoals.",
+    code: `struct RecordingSink<'a> {
+    steps: &'a mut Vec<ProofStep>,
+    memo: &'a mut HashMap<StoredFact, u32>,
+}
+impl TraceSink for RecordingSink<'_> {
+    const RECORDING: bool = true;
+    fn push(&mut self, step: ProofStep) -> u32 { push_proof_step(self.steps, step) }
+}`
+  }
+};
+
+function initSlide17() {
+  const btns = document.querySelectorAll("#s17-controls button");
+  const view = document.getElementById("s17-view");
+  function show(m) {
+    btns.forEach(b => b.classList.toggle("active", b.dataset.mode === m));
+    const d = S17_MODES[m];
+    view.innerHTML = `
+      <div class="step-tag">${d.tag}</div>
+      <div class="step-title">${d.title}</div>
+      <p style="margin:0 0 12px;font-size:14px;color:var(--muted);">${d.body}</p>
+      <pre style="margin:0;white-space:pre-wrap;">${esc(d.code)}</pre>
+    `;
+  }
+  btns.forEach(b => b.onclick = () => show(b.dataset.mode));
+  show("borrow");
+}
+
+// ─── Slide 18: Three-Target Portability Explorer ───────────────────────────
+const S18_TARGETS = {
+  native: {
+    tag: "Native Rust · nibli-engine / nibli-session",
+    title: "Direct in-process library & Axum backend",
+    body: "Native callers embed `CoreSession` or `NibliEngine` directly with zero serialization overhead. Used for servers (`nibli-server`, `auth-axum`), CLI tools, and exhaustive Lean-checked tests.",
+    kv: [
+      ["Entry point", "NibliEngine::query_text_with_proof"],
+      ["Syllogism result", "eats(Adam) = TRUE (24 steps) · bird(Adam) = FALSE (cwa_false=true)"],
+      ["Why no FFI?", "No C++ runtime to link, no unsafe memory bridge, deterministic errors."]
+    ]
+  },
+  web: {
+    tag: "Browser WebAssembly · dx build --release (nibli-ui)",
+    title: "Dioxus static web app running offline in the tab",
+    body: "Compiling `nibli-ui` produces a small JS loader + `.wasm` binary served from static hosting. The parser (`nibli-kr`), semantic compiler (`nibli-semantics`), reasoner (`nibli-reason`), and proof renderer (`nibli-render`) all execute locally on the browser UI thread with zero server round trips.",
+    kv: [
+      ["Target", "wasm32-unknown-unknown"],
+      ["Boundary", "Same `session.query_text_with_proof(query_text)` as native Rust"],
+      ["Verified parity", "Matches native 24-step trace, root=23, sources, child indices, flags"]
+    ]
+  },
+  wasi: {
+    tag: "WASI Preview 2 Component · nibli-pipeline + nibli-host",
+    title: "Sandboxed component with Wasmtime fuel metering",
+    body: "The `nibli-pipeline` crate compiles the full engine to a single WIT component (`wit/world.wit`). Hosts like Wasmtime can load untrusted policies in a strict sandbox and meter CPU execution with fuel budgets alongside Nibli's own depth limits.",
+    kv: [
+      ["Host runtime", "Wasmtime (WASI Preview 2)"],
+      ["Safety controls", "Sandbox isolation + fuel metering + max_chain_depth + cycle detection"],
+      ["Wire types", "Flat LogicBuffer and ProofTrace cross WIT without pointer trees"]
+    ]
+  }
+};
+
+function initSlide18() {
+  const btns = document.querySelectorAll("#s18-controls button");
+  const view = document.getElementById("s18-view");
+  function show(t) {
+    btns.forEach(b => b.classList.toggle("active", b.dataset.target === t));
+    const d = S18_TARGETS[t];
+    view.innerHTML = `
+      <div class="step-tag">${d.tag}</div>
+      <div class="step-title">${d.title}</div>
+      <p style="margin:0;font-size:14px;color:var(--muted);">${d.body}</p>
+      <div class="kv-grid">${d.kv.map(([k,v]) => `<div class="k">${esc(k)}</div><div>${esc(v)}</div>`).join("")}</div>
+    `;
+  }
+  btns.forEach(b => b.onclick = () => show(b.dataset.target));
+  show("native");
+}
+
+// ─── Slides 19–20: Interactive Axum Authorization Simulator ────────────────
+const AXUM_AGENTS = {
+  Alice: {
+    ctx: 'owns(Alice, Doc1).',
+    put: { allow: true,  rule: 'owner rule: all $a, $r: owns($a, $r) -> authorized($a, "update", $r).', fields: ['title', 'body'] },
+    get: { allow: true,  rule: 'owner rule: owns(Alice, Doc1) entails read + update on Doc1.', fields: ['title', 'body'] }
+  },
+  Bob: {
+    ctx: '(empty request context)',
+    put: { allow: false, rule: 'No ownership, admin, or grant fact in Bob\'s request context → closed-world FALSE.', fields: [] },
+    get: { allow: false, rule: 'No read grant for Bob on Doc1 → closed-world FALSE (ExistsFailed).', fields: [] }
+  },
+  Carol: {
+    ctx: 'has_role(Carol, "admin").\nresource(Doc1).',
+    put: { allow: true,  rule: 'admin rule: has_role(Carol, "admin") ∧ resource(Doc1) -> authorized(Carol, "update", Doc1).', fields: ['title', 'body'] },
+    get: { allow: true,  rule: 'admin rule: admin role grants read across all fields including secret.', fields: ['title', 'body', 'secret'] }
+  },
+  Dave: {
+    ctx: 'in_tenant(Dave, "acme").\nresource_tenant(Doc1, "acme").',
+    put: { allow: false, rule: 'Tenant membership grants read only, not update → closed-world FALSE.', fields: [] },
+    get: { allow: true,  rule: 'tenant rule: in_tenant(Dave, "acme") ∧ resource_tenant(Doc1, "acme") -> authorized(Dave, "read", Doc1).', fields: ['title', 'body'] }
+  }
+};
+
+function initAxum() {
+  let agent = "Alice";
+  let method = "PUT";
+  const aBtns = document.querySelectorAll("#axum-agents button");
+  const mBtns = document.querySelectorAll("#axum-methods button");
+  const out = document.getElementById("axum-output");
+
+  function render() {
+    aBtns.forEach(b => b.classList.toggle("active", b.dataset.agent === agent));
+    mBtns.forEach(b => b.classList.toggle("active", b.dataset.method === method));
+    const info = AXUM_AGENTS[agent];
+    const res = method === "PUT" ? info.put : info.get;
+    const action = method === "PUT" ? "update" : "read";
+    const apiCall = method === "PUT"
+      ? `require("${agent}", "update", "Doc1", &ctx)?  // calls tls::can (NoOpSink)`
+      : `tls::explain("${agent}", "read", "Doc1", &ctx)  // calls query_text_with_proof (RecordingSink)`;
+    const http = res.allow
+      ? `<span class="status-200">HTTP 200 OK</span>`
+      : `<span class="status-403">HTTP 403 FORBIDDEN</span>`;
+    const body = res.allow
+      ? JSON.stringify({ name: "Doc1", fields: res.fields, verdict: "True", reason: "TRUE" }, null, 2)
+      : JSON.stringify({ allowed: false, verdict: "FALSE", reason: "FALSE" }, null, 2);
+
+    out.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+        <span style="font-family:var(--mono);font-size:13px;">${method} /docs/Doc1${method === "GET" ? "?explain=true" : ""} &nbsp;·&nbsp; X-Agent: ${agent}</span>
+        <span>${http}</span>
+      </div>
+      <div class="kv-grid">
+        <div class="k">Ephemeral ctx</div>
+        <div><code>${esc(info.ctx.replace(/\n/g, "  "))}</code> (asserted → queried → retracted)</div>
+        <div class="k">Rust call</div>
+        <div><code>${esc(apiCall)}</code></div>
+        <div class="k">Query asked</div>
+        <div><code>${esc(`authorized(${agent}, "${action}", Doc1).`)}</code></div>
+        <div class="k">Why?</div>
+        <div>${esc(res.rule)}</div>
+      </div>
+      <pre style="margin:12px 0 0;">${esc(body)}</pre>
+    `;
+  }
+
+  aBtns.forEach(b => b.onclick = () => { agent = b.dataset.agent; render(); });
+  mBtns.forEach(b => b.onclick = () => { method = b.dataset.method; render(); });
+  render();
+}
+
+// ─── Scroll spy for sidebar ────────────────────────────────────────────────
+function initScrollSpy() {
+  const links = [...document.querySelectorAll("#toc a")];
+  const sections = links.map(a => document.querySelector(a.getAttribute("href"))).filter(Boolean);
+  const obs = new IntersectionObserver(entries => {
+    entries.forEach(e => {
+      if (e.isIntersecting) {
+        links.forEach(a => a.classList.toggle("active", a.getAttribute("href") === "#" + e.target.id));
+      }
+    });
+  }, { rootMargin: "-20% 0px -65% 0px" });
+  sections.forEach(s => obs.observe(s));
+}
+
+initSlide11();
+initSlide12();
+initSlide13();
+initSlide14();
+initSlide15();
+initSlide16();
+initSlide17();
+initSlide18();
+initAxum();
+initScrollSpy();
+</script>
+</body>
+</html>
