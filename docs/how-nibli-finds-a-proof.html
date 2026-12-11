@@ -270,23 +270,54 @@
     overflow: auto;
   }
 
-  /* LogicBuffer & Proof rows */
-  .idx-row {
-    display: grid;
-    grid-template-columns: 32px 1fr auto;
-    gap: 8px;
-    align-items: center;
-    padding: 5px 9px;
-    border-radius: 5px;
-    font-family: var(--mono);
-    font-size: clamp(11px, 1.05vw, 15px);
-    cursor: pointer;
-    border: 1px solid transparent;
+  /* Slide 13: nested lists show which rows each branch references. */
+  .query-tree, .query-tree ul { list-style: none; margin: 0; padding: 0; }
+  .query-tree ul { margin-left: 0.8em; }
+  .query-tree ul > li { position: relative; padding-left: 1.2em; }
+  .query-tree ul > li::before, .query-tree ul > li::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    border-left: 1px solid var(--muted);
   }
-  .idx-row:hover { background: rgba(182,168,255,0.1); }
-  .idx-row.selected { border-color: var(--coral); background: rgba(249,112,74,0.16); }
-  .idx-row.child-hl { border-color: var(--mint); background: rgba(56,227,166,0.14); }
-  .idx-row.parent-hl { border-color: var(--lav); background: rgba(182,168,255,0.14); }
+  .query-tree ul > li::before {
+    top: 0;
+    height: 1em;
+    width: 0.9em;
+    border-bottom: 1px solid var(--muted);
+  }
+  .query-tree ul > li:not(:last-child)::after { top: 1em; bottom: 0; }
+  .query-tree button {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 5px 9px;
+    border: 1px solid var(--rule);
+    border-radius: 5px;
+    background: var(--surface);
+    color: var(--ink);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .query-tree { font-size: clamp(12px, 1.2vw, 17px); }
+  .query-tree ul button { margin-top: 3px; }
+  .query-tree > li > button { font: 700 1.22em var(--display); }
+  .query-tree p { margin: 5px 0 10px; line-height: 1.35; }
+  .query-tree .row-id { color: var(--muted); font: 0.83em var(--mono); white-space: nowrap; }
+  .query-tree button:hover { border-color: var(--lav); }
+  .query-tree button[aria-pressed="true"] { border-color: var(--coral); background: rgba(249,112,74,0.16); }
+  .query-tree .child-hl { border-color: var(--mint); background: rgba(56,227,166,0.14); }
+  @media (max-height: 600px) {
+    .slide[data-num="13"] { padding: 14px 24px; }
+    .query-tree button { padding-block: 3px; }
+    .query-tree ul button { margin-top: 2px; }
+    .query-tree p { margin-bottom: 5px; }
+    #s13-detail { padding: 7px 10px; }
+    #s13-detail pre { padding: 6px 8px; }
+  }
 
   /* 3-column proof chain (Slide 15) */
   .chain-3 {
@@ -503,7 +534,7 @@
 
   <!-- ================= SLIDE 13 (Dark) ================= -->
   <section class="slide dark" data-num="13" data-name="A query becomes a flat logic graph"
-    data-note="Click any node 0..5 on the right to highlight its child u32 indices in mint and see the exact LogicNode Rust enum variant. Post-order flattening guarantees every child index is strictly smaller than its parent.">
+    data-note="Start with “Does Adam eat?” at row 5. Select its child, row 4, to see the two conditions joined by And. Follow row 2 to see how Adam is linked to the eating event. Each child is stored before its parent.">
     <div>
       <div class="s-top">
         <div class="s-kicker">Query in memory · Slide 13</div>
@@ -521,20 +552,16 @@
             <div class="mono" style="font-size:clamp(12px,1.15vw,16px);margin-top:4px;">nodes: <span class="lav">Vec&lt;LogicNode&gt;</span></div>
             <div class="mono" style="font-size:clamp(12px,1.15vw,16px);">roots: <span class="mint">Vec&lt;u32&gt;</span></div>
           </div>
-          <div class="detail-card" id="s13-detail"></div>
+          <div class="detail-card" id="s13-detail" aria-live="polite"></div>
         </div>
         <div class="vdiv"></div>
-        <div>
-          <div class="mono mint" style="font-size:clamp(15px,1.5vw,21px);font-weight:700;margin-bottom:6px;">roots = [5]</div>
-          <div class="mono muted" style="font-size:11px;margin-bottom:6px;">Index &nbsp; Node (click any row to trace children)</div>
-          <div id="s13-nodes"></div>
-        </div>
+        <ul class="query-tree" id="s13-nodes" aria-label="Query tree for eats(Adam)"></ul>
       </div>
     </div>
 
     <div class="s-footer">
-      <span class="f-label">Child references</span>
-      <span class="f-text">Every number inside <code>And</code> or <code>Exists</code> is a 4-byte <code>u32</code> offset pointing to an earlier node — zero heap pointers, WIT-ready.</span>
+      <span class="f-label">In memory</span>
+      <span class="f-text">The tree occupies six rows numbered 0 through 5. Each branch stores the row numbers of its children.</span>
     </div>
   </section>
 
@@ -915,6 +942,7 @@ function go(idx) {
   current = Math.max(0, Math.min(slides.length - 1, idx));
   slides.forEach((s, i) => s.classList.toggle("active", i === current));
   const s = slides[current];
+  if (s.dataset.num === "13") initS13();
   counterEl.textContent = `Slide ${s.dataset.num} (${current + 1}/${slides.length})`;
   labelEl.textContent = s.dataset.name;
   progEl.style.width = `${((current + 1) / slides.length) * 100}%`;
@@ -934,7 +962,8 @@ drawer.onclick = e => { if (e.target === drawer) drawer.classList.remove("open")
 
 document.addEventListener("keydown", e => {
   if (e.key === "ArrowRight" || e.key === "PageDown" || e.key === " ") {
-    if (e.target.tagName !== "BUTTON" && e.target.tagName !== "A") { e.preventDefault(); go(current + 1); }
+    const navigatingFromTree = e.key !== " " && e.target.closest("#s13-nodes");
+    if (navigatingFromTree || !e.target.closest("button, a")) { e.preventDefault(); go(current + 1); }
   } else if (e.key === "ArrowLeft" || e.key === "PageUp") {
     e.preventDefault(); go(current - 1);
   } else if (e.key === "Home") {
@@ -1078,39 +1107,81 @@ function initS12() {
 
 // ─── Slide 13: LogicBuffer ─────────────────────────────────────────────────
 const S13_NODES = [
-  { id: 0, text: "eats(_ev0)",            col: "ink",  hint: "// event var", children: [],     rust: 'LogicNode::Predicate(("eats", [Variable("_ev0")]))', desc: "Leaf: `_ev0` is an eating event." },
-  { id: 1, text: "eats_x1(_ev0, adam)",   col: "lav",  hint: "// x1: eater", children: [],     rust: 'LogicNode::Predicate(("eats_x1", [Variable("_ev0"), Constant("adam")]))', desc: "Leaf: place 1 (eater) of that same `_ev0` is `adam`." },
-  { id: 2, text: "And(0, 1)",             col: "ink",  hint: "// node[0,1]", children: [0, 1], rust: "LogicNode::AndNode((0, 1))", desc: "Joins node[0] and node[1] via 4-byte u32 indices." },
-  { id: 3, text: "eats_x2(_ev0, _)",      col: "ink",  hint: "// x2: food",  children: [],     rust: 'LogicNode::Predicate(("eats_x2", [Variable("_ev0"), Unspecified]))', desc: "Leaf: place 2 (the food eaten) stays explicitly Unspecified." },
-  { id: 4, text: "And(2, 3)",             col: "ink",  hint: "// node[2,3]", children: [2, 3], rust: "LogicNode::AndNode((2, 3))", desc: "Joins node[2] and node[3] into the full existential body." },
-  { id: 5, text: "Exists(_ev0, 4)",       col: "mint", hint: "// node[4]",   children: [4],    rust: 'LogicNode::ExistsNode(("_ev0", 4))', desc: "Root (`roots = [5]`): find one event `_ev0` satisfying node[4]." }
+  {
+    label: "It is an eating event", children: [],
+    rust: 'LogicNode::Predicate(("eats", [Variable("_ev0")]))',
+    desc: "The variable `_ev0` stands for the event. This row requires it to be an eating event."
+  },
+  {
+    label: "Adam is the eater", children: [],
+    rust: 'LogicNode::Predicate(("eats_x1", [Variable("_ev0"), Constant("adam")]))',
+    desc: "`eats_x1` identifies who eats. It links the same event, `_ev0`, to Adam."
+  },
+  {
+    label: "Match the event and its eater", children: [0, 1],
+    rust: "LogicNode::AndNode((0, 1))",
+    desc: "Rows 0 and 1 must both hold for the same event. Together they say that Adam is the one eating."
+  },
+  {
+    label: "The food is left unspecified", children: [],
+    rust: 'LogicNode::Predicate(("eats_x2", [Variable("_ev0"), Unspecified]))',
+    desc: "`eats_x2` is the food slot. The query leaves open what Adam eats."
+  },
+  {
+    label: "Find an event that meets both conditions", children: [2, 3],
+    rust: "LogicNode::AndNode((2, 3))",
+    desc: "Row 2 identifies Adam as the eater. Row 3 leaves the food unspecified. Both describe the same event."
+  },
+  {
+    label: "Does Adam eat?", children: [4],
+    rust: 'LogicNode::ExistsNode(("_ev0", 4))',
+    desc: "`roots = [5]` points here. `Exists` asks whether at least one event satisfies row 4."
+  }
 ];
 
 function initS13() {
-  const list = document.getElementById("s13-nodes");
-  const det = document.getElementById("s13-detail");
-  function sel(i) {
-    const cur = S13_NODES[i];
-    list.innerHTML = "";
-    S13_NODES.forEach((n, idx) => {
-      const d = document.createElement("div");
-      let cls = "idx-row";
-      if (idx === i) cls += " selected";
-      else if (cur.children.includes(idx)) cls += " child-hl";
-      d.className = cls;
-      d.innerHTML = `
-        <span class="${idx === 5 ? "mint" : idx === 1 ? "lav" : "muted"}">${n.id}</span>
-        <span class="${n.col}">${esc(n.text)}</span>
-        <span style="font-size:10.5px;color:${idx===0||idx===5?"var(--mint)":idx===1?"var(--lav)":"var(--muted)"};">${esc(n.hint)}</span>`;
-      d.onclick = () => sel(idx);
-      list.appendChild(d);
+  const root = 5;
+  const tree = document.getElementById("s13-nodes");
+  const detail = document.getElementById("s13-detail");
+  const buttons = [];
+
+  function select(row) {
+    const node = S13_NODES[row];
+    buttons.forEach((button, index) => {
+      button.setAttribute("aria-pressed", String(index === row));
+      button.classList.toggle("child-hl", node.children.includes(index));
     });
-    det.innerHTML = `
-      <div class="mono coral" style="font-size:11px;margin-bottom:4px;">NODE[${cur.id}] ${cur.id === 5 ? "· ROOT" : ""}</div>
-      <div style="margin-bottom:6px;">${fmt(cur.desc)}</div>
-      <pre class="code">${esc(cur.rust)}</pre>`;
+    detail.innerHTML = `
+      <div class="mono coral">Row ${row}${row === root ? " · Root" : ""}</div>
+      <div>${fmt(node.desc)}</div>
+      <pre class="code">${esc(node.rust)}</pre>`;
   }
-  sel(5);
+
+  function renderNode(row) {
+    const node = S13_NODES[row];
+    const item = document.createElement("li");
+    const button = document.createElement("button");
+    button.type = "button";
+    button.innerHTML = `<span>${esc(node.label)}</span><span class="row-id">row ${row}</span>`;
+    button.onclick = () => select(row);
+    item.append(button);
+    buttons[row] = button;
+
+    if (row === root) {
+      const explanation = document.createElement("p");
+      explanation.textContent = "This query has one root. It’s stored at row 5 and represents the whole question.";
+      item.append(explanation);
+    }
+    if (node.children.length) {
+      const children = document.createElement("ul");
+      children.append(...node.children.map(renderNode));
+      item.append(children);
+    }
+    return item;
+  }
+
+  tree.replaceChildren(renderNode(root));
+  select(root);
 }
 
 // ─── Slide 14: Backward Chaining ───────────────────────────────────────────
@@ -1513,7 +1584,6 @@ function initS20() {
 // Init all interactive widgets + deep-link hash
 initS11();
 initS12();
-initS13();
 initS14();
 initS15();
 initS16();
