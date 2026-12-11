@@ -225,6 +225,17 @@ still pinned (`pins/converse-alias.nibli`) — it is simply no longer what the c
 
 ---
 
+## Independent — Clean-core v2 & positioning (added 2026-12-04)
+
+Four structural items surfaced by reviewing `nibli` against its real workloads (e.g., `rights-nobody-has-to-earn`) and external adoption bar. None block `0.2.0`; each is a deliberate v2/post-0.2 direction:
+
+- **User-defined predicate schemas (`NIBLI_KR.md` §14.1).** *(effort: extra)* Allow KBs to declare domain predicates with explicit arity and named places instead of forcing every domain through the Lojban-derived `nibli-lexicon` corpus (which pushes authors into EAV workarounds like `observe/member` and awkward alias mappings such as `rotten`/`fit`/`err`). Keep fail-closed resolution: undeclared predicates remain compile errors.
+- **Make stratum-ordered bottom-up Datalog the primary evaluation path.** *(effort: extra)* Close the positive-recursion / positive-query performance cliff disclosed in `GUARANTEES.md` §Disclosed Sharp Edges (exponential forward recursion vs. millisecond NAF-triggered saturation on the same KB), and reduce the architectural split between Neo-Davidsonian event decomposition and bottom-up regrouping in `nibli-reason` (`kb.rs` / `reasoning.rs` / `materialize.rs`). Keep proof-trace reconstruction clean and sound (re-opening the traced-query materialization boundary only if saturation joins Track B's Lean proofs).
+- **Rule-level numeric comparisons and arithmetic with an arithmetic-capable oracle.** *(effort: extra)* Currently `greater` / `less` / `num_equal` are query-only and refused in rule positions (`GUARANTEES.md` §Disclosed Sharp Edges) because neither Vampire FOF nor plain clingo validates numeric comparisons. Add an arithmetic-capable differential oracle (e.g. Z3/SMT or clingo theory) and lift the restriction so policy/threshold rules (`quantity($x, $n) & greater($n, 15) -> ...`) work under full soundness gating.
+- **Drop Lojban surface leftovers & sharpen product positioning for v2.** *(effort: high)* Retire Lojban-only surface constructs that surprise non-Lojban readers (`the <pred>` opaque non-quantified designator, tanru `some [big dog]`, `it_a..it_u`, legacy existential import) in the clean-core v2 profile (`NIBLI_KR.md` §14). Reframe README/docs positioning away from "zero-hallucination" / "theorem prover" (which invites LLM-hype skepticism or open-world FOL expectations) toward what Nibli actually excels at: a **verified, fail-closed, embeddable logic/policy engine in Rust & WebAssembly** with explicit closed-world provenance and four-valued verdicts.
+
+---
+
 ## Chain — Editor / Linguist / LSP (syntax tooling)
 
 Policy: book and gates keep fence tags **`nibli` / `nibli-kr`** (never a foreign
