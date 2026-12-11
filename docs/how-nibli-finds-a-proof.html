@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>How Nibli Finds a Proof in Rust — Interactive Slide Deck (Slides 11–23)</title>
+<title>How Nibli Finds a Proof in Rust — Interactive Slide Deck</title>
 <style>
   :root {
     --dark-bg: #0b0b10;
@@ -49,17 +49,18 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: clamp(8px, 1.8vw, 22px);
+    overflow: hidden;
   }
 
   /* Individual 16:9 slide frame */
   .slide {
     display: none;
-    width: min(100%, calc((100vh - 86px) * 16 / 9));
-    aspect-ratio: 16 / 9;
-    max-height: 100%;
+    width: 1280px;
+    height: 720px;
+    flex: 0 0 1280px;
+    transform: scale(var(--slide-scale, 1));
     border-radius: 10px;
-    padding: clamp(18px, 3.2%, 44px) clamp(24px, 4.5%, 58px);
+    padding: 36px 48px;
     position: relative;
     overflow: hidden;
     flex-direction: column;
@@ -83,7 +84,6 @@
     --lav: var(--dark-lav);
     --amber: var(--dark-amber);
     --red: var(--dark-red);
-    --pill-bg: #151520;
     --code-bg: #08080d;
   }
   .slide.light {
@@ -100,39 +100,15 @@
     --lav: var(--light-lav);
     --amber: #a36800;
     --red: #b52424;
-    --pill-bg: #eae6de;
     --code-bg: #1b1b24;
   }
 
-  /* Header row: kicker left, KB strip right */
-  .s-top {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 12px;
-    margin-bottom: 6px;
-  }
   .s-kicker {
     font-family: var(--mono);
     font-size: clamp(11px, 1.05vw, 15px);
     color: var(--coral);
     letter-spacing: 0.02em;
   }
-  .kb-pill {
-    font-family: var(--mono);
-    font-size: clamp(9.5px, 0.85vw, 12px);
-    font-weight: 600;
-    background: var(--pill-bg);
-    border: 1px solid var(--rule);
-    border-radius: 5px;
-    padding: 4px 10px;
-    color: var(--muted);
-    white-space: nowrap;
-  }
-  .kb-pill .hi { color: var(--coral); }
-  .kb-pill .mi { color: var(--mint); }
-  .kb-pill .la { color: var(--lav); }
-
   .s-title {
     font-family: var(--display);
     font-weight: 700;
@@ -185,39 +161,13 @@
     color: var(--coral);
   }
 
-  .row-line {
-    display: grid;
-    grid-template-columns: 44% 1fr;
-    gap: 14px;
-    align-items: center;
-    padding: 8px 10px;
-    border-bottom: 1px solid var(--rule);
-    border-radius: 6px;
-    cursor: pointer;
-    transition: background 0.12s, outline-color 0.12s;
-  }
-  .row-line:last-child { border-bottom: none; }
-  .row-line:hover { background: rgba(249, 112, 74, 0.08); }
-  .row-line.selected {
-    background: rgba(249, 112, 74, 0.14);
-    outline: 1.5px solid var(--coral);
-  }
-  .sub-hint {
-    font-family: var(--mono);
-    font-size: clamp(9.5px, 0.85vw, 12px);
-    color: var(--muted);
-    margin-top: 2px;
-  }
-
   .split {
     display: grid;
     grid-template-columns: 1fr 1px 1.25fr;
-    gap: clamp(14px, 2vw, 28px);
+    gap: 28px;
     align-items: stretch;
-    flex: 1;
     min-height: 0;
   }
-  .split-eq { grid-template-columns: 1fr 1px 1fr; }
   .vdiv { background: var(--rule); }
 
   .btn-row {
@@ -235,23 +185,15 @@
     background: var(--surface);
     color: var(--ink);
     cursor: pointer;
-    transition: all 0.12s;
+    transition: border-color 0.12s;
   }
   .chip:hover { border-color: var(--coral); }
-  .chip.active {
-    background: var(--coral);
-    border-color: var(--coral);
-    color: #0b0b10;
-    font-weight: 700;
-  }
-  .slide.light .chip.active { color: #f4f3ef; }
-
   .detail-card {
     background: var(--surface);
     border: 1px solid var(--rule);
     border-radius: 8px;
     padding: 12px 15px;
-    font-size: clamp(11.5px, 1.05vw, 14.5px);
+    font-size: 18px;
     line-height: 1.48;
   }
 
@@ -302,7 +244,8 @@
     text-align: left;
     cursor: pointer;
   }
-  .query-tree { font-size: clamp(12px, 1.2vw, 17px); }
+  .query-inspector { display: flex; flex-direction: column; gap: 24px; }
+  .query-tree { font-size: 20px; }
   .query-tree ul button { margin-top: 3px; }
   .query-tree > li > button { font: 700 1.22em var(--display); }
   .query-tree p { margin: 5px 0 10px; line-height: 1.35; }
@@ -310,15 +253,6 @@
   .query-tree button:hover { border-color: var(--lav); }
   .query-tree button[aria-pressed="true"] { border-color: var(--coral); background: rgba(249,112,74,0.16); }
   .query-tree .child-hl { border-color: var(--mint); background: rgba(56,227,166,0.14); }
-  @media (max-height: 600px) {
-    .slide[data-num="13"] { padding: 14px 24px; }
-    .query-tree button { padding-block: 3px; }
-    .query-tree ul button { margin-top: 2px; }
-    .query-tree p { margin-bottom: 5px; }
-    #s13-detail { padding: 7px 10px; }
-    #s13-detail pre { padding: 6px 8px; }
-  }
-
   /* 3-column proof chain (Slide 15) */
   .chain-3 {
     display: grid;
@@ -342,13 +276,6 @@
     transition: border-color 0.12s;
   }
   .kb-card:hover, .kb-card.active { border-color: var(--coral); }
-  .kb-num {
-    font-family: var(--display);
-    font-weight: 700;
-    font-size: clamp(28px, 3.2vw, 46px);
-    line-height: 1.05;
-  }
-
   .step-strip {
     display: flex;
     flex-wrap: wrap;
@@ -365,7 +292,6 @@
     color: var(--muted);
     cursor: pointer;
   }
-  .sdot.selected { background: var(--coral); color: #0b0b10; border-color: var(--coral); font-weight: 700; }
   .sdot.child-hl { background: rgba(56,227,166,0.22); color: var(--mint); border-color: var(--mint); }
   .sdot.parent-hl { background: rgba(182,168,255,0.22); color: var(--lav); border-color: var(--lav); }
 
@@ -419,7 +345,9 @@
     padding: 28px;
     z-index: 30;
   }
-  #drawer.open { display: flex; }
+  #drawer[open] { display: flex; }
+  #drawer { margin: 0; width: 100%; max-width: none; height: calc(100% - 46px); max-height: none; border: 0; }
+  #drawer::backdrop { background: rgba(6, 6, 10, 0.7); }
   .drawer-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
@@ -466,86 +394,246 @@
     display: flex;
     justify-content: space-between;
   }
+  .slide header .s-kicker { margin-bottom: 8px; }
+  .slide header .s-title { font-size: 40px; }
+  .slide .s-body { justify-content: center; gap: 22px; }
+  .slide .s-footer { display: block; font-size: 19px; line-height: 1.4; }
+  .slide[data-num="13"] .s-footer { display: flex; }
+  .slide[data-num="1"] .s-title { font-size: 76px; border-bottom: 0; }
+  .cover-line { font: 600 44px/1.18 var(--display); max-width: 780px; margin: 0; }
+  .cover-line em { font-style: normal; color: var(--mint); }
+  .lead { font-size: 25px; line-height: 1.38; margin: 0; max-width: 1040px; }
+  .book-title { font: 700 42px/1.15 var(--display); margin: 0; }
+  .examples, .inspector { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: 22px; }
+  .inspector { grid-template-columns: minmax(0, 0.82fr) minmax(0, 1.45fr); align-items: start; }
+  .example { padding: 22px 24px; border: 1px solid var(--rule); border-radius: 8px; background: var(--surface); min-width: 0; }
+  .example h2 { margin: 0; font: 650 27px/1.25 var(--display); }
+  .example p { margin: 14px 0 0; font-size: 21px; line-height: 1.4; }
+  .example p.statement { font-size: 28px; color: var(--coral); }
+  .example pre.code { font-size: 17px; line-height: 1.42; margin-top: 15px; }
+  .example code { overflow-wrap: anywhere; }
+  .example > code { display: block; margin-top: 12px; font: 17px/1.4 var(--mono); }
+  .example .dependencies { color: var(--muted); font: 16px/1.4 var(--mono); }
+  .premises { margin: 0; padding-left: 1.5em; font: 600 38px/1.25 var(--display); }
+  .premises li { padding: 12px 0 12px 8px; }
+  .premises li::marker { color: var(--coral); font: 20px var(--mono); }
+  .premises small, .kb-card small { display: block; font: 16px/1.5 var(--mono); color: var(--muted); }
+  .choices { display: grid; gap: 8px; }
+  .lesson-choice, .action { border: 1px solid var(--rule); border-radius: 6px; padding: 13px 17px; font: 600 21px/1.25 var(--sans); cursor: pointer; text-align: left; }
+  .lesson-choice { background: var(--surface); color: var(--ink); }
+  .lesson-choice[aria-pressed="true"] { border-color: var(--coral); color: var(--coral); }
+  .action { background: var(--ink); color: var(--bg); text-decoration: none; display: inline-block; }
+  .action:hover, .lesson-choice:hover { border-color: var(--coral); }
+  .chip { font: 600 17px/1.25 var(--mono); padding: 8px 13px; }
+  .chip[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+  .kb-card { color: var(--ink); text-align: left; padding: 13px; font: 650 22px/1.3 var(--display); }
+  .kb-card small { margin-top: 4px; }
+  .sdot { font-size: 15px; min-width: 32px; }
+  .sdot[aria-pressed="true"] { border-color: var(--coral); background: var(--coral); color: var(--bg); }
+  button:focus-visible, a:focus-visible { outline: 3px solid var(--lav, #b6a8ff); outline-offset: 2px; }
+  #close-notes { cursor: pointer; background: transparent; border: 0; color: inherit; }
+  @media (max-width: 760px) {
+    #slide-label { display: none; }
+  }
 </style>
 </head>
 <body>
 
 <div id="stage">
 
-  <!-- ================= SLIDE 11 (Dark) ================= -->
-  <section class="slide dark active" data-num="11" data-name="How Rust stores a rule"
-    data-note="Click any row to inspect the real UniversalRuleRecord fields in nibli-reason/src/kb.rs and the 4-step registration + stratification pipeline in rules.rs. Notice #1/0 = Assertion #1, rule ordinal 0.">
-    <div>
-      <div class="s-top">
-        <div class="s-kicker">Inside the knowledge base · Slide 11</div>
-        <div class="kb-pill">KB #0 animal(every dog) · <span class="hi">#1 eats(every animal)</span> · #2 dog(Adam)</div>
+  <section class="slide dark active" data-num="1" data-name="Does Adam eat?"
+    data-note="Give the audience a moment to think about what evidence would settle the question. The next slide supplies everything they may use.">
+    <header>
+      <div class="s-kicker">How Nibli finds a proof in Rust · Slide 1</div>
+      <h1 class="s-title">Does Adam eat?</h1>
+    </header>
+    <div class="s-body">
+      <p class="cover-line">What would you need to know to answer <em>yes</em>?</p>
+      <p class="lead">Follow one answer through Nibli, a reasoning engine written in Rust.</p>
+    </div>
+    <footer class="s-footer">Dhilip C · Rust Bangalore</footer>
+  </section>
+
+  <section class="slide light" data-num="2" data-name="Can you answer from these three statements?"
+    data-note="Read each premise aloud. Give the audience time to make a prediction and identify which sentence they would use first. Then reveal the reasoning.">
+    <header>
+      <div class="s-kicker">The puzzle · Slide 2</div>
+      <h1 class="s-title">Can you answer from these three statements?</h1>
+    </header>
+    <div class="s-body">
+      <ol class="premises"><li>All dogs are animals.</li><li>All animals eat.</li><li>Adam is a dog.</li></ol>
+    </div>
+    <footer class="s-footer">If someone asks “How do you know?”, which statement would you start with?</footer>
+  </section>
+
+  <section class="slide dark" data-num="3" data-name="Build the proof in two moves"
+    data-note="Start from the fact about Adam. Reveal one inference at a time and ask which rule licenses it. Next, give the starting fact a spelling the engine can read.">
+    <header>
+      <div class="s-kicker">The puzzle · Slide 3</div>
+      <h1 class="s-title">Build the proof in two moves</h1>
+    </header>
+    <div class="s-body">
+      <ol class="premises" id="inferences" aria-live="polite">
+        <li>Adam is a dog. <small>Given</small></li>
+        <li hidden>Adam is an animal. <small>All dogs are animals.</small></li>
+        <li hidden>Adam eats. <small>All animals eat.</small></li>
+      </ol>
+      <div><button class="action" id="reveal-inference">Reveal the first inference</button></div>
+    </div>
+  </section>
+
+  <section class="slide light" data-num="4" data-name="Write one fact about Adam"
+    data-note="Point out the name inside the parentheses. This statement concerns one individual. The next two statements apply to every individual that meets their condition.">
+    <header>
+      <div class="s-kicker">The input language · Slide 4</div>
+      <h1 class="s-title">Write one fact about Adam</h1>
+    </header>
+    <div class="s-body">
+      <div class="examples">
+        <article class="example"><h2>In English</h2><p class="statement">Adam is a dog.</p></article>
+        <article class="example"><h2>In Nibli</h2><p class="statement"><code>dog(Adam).</code></p></article>
       </div>
+    </div>
+    <footer class="s-footer">The name inside the parentheses tells Nibli who the statement is about.</footer>
+  </section>
+
+  <section class="slide dark" data-num="5" data-name="Write the two rules"
+    data-note="Read the English and the code together. Each rule keeps the same individual on both sides. The three lines can now be loaded into a session.">
+    <header>
+      <div class="s-kicker">The input language · Slide 5</div>
+      <h1 class="s-title">Write the two rules</h1>
+    </header>
+    <div class="s-body">
+      <div class="examples">
+        <article class="example"><h2>All dogs are animals.</h2><p class="statement"><code>animal(every dog).</code></p><p>Once you establish that someone is a dog, you can conclude they are an animal.</p></article>
+        <article class="example"><h2>All animals eat.</h2><p class="statement"><code>eats(every animal).</code></p><p>Once you establish that someone is an animal, you can conclude they eat.</p></article>
+      </div>
+    </div>
+  </section>
+
+  <section class="slide light" data-num="6" data-name="Ask a question of the knowledge base"
+    data-note="Read the three lines on the left in admission order. The question on the right uses the same syntax in the query input. Next, try the question that needs just one rule.">
+    <header>
+      <div class="s-kicker">The session · Slide 6</div>
+      <h1 class="s-title">Ask a question of the knowledge base</h1>
+    </header>
+    <div class="s-body">
+      <div class="examples">
+        <article class="example"><h2>Statements to load</h2><pre class="code">animal(every dog).
+        eats(every animal).
+        dog(Adam).</pre></article>
+        <article class="example"><h2>Question to evaluate</h2><p class="statement"><code>eats(Adam).</code></p><p>Can the session derive this from the statements it holds?</p></article>
+      </div>
+    </div>
+    <footer class="s-footer">After the query, the knowledge base still contains the two rules and the one given fact.</footer>
+  </section>
+
+  <section class="slide dark" data-num="7" data-name="Is Adam an animal?"
+    data-note="Ask which of the two rules matters here. A single application of the dog rule suffices. Now change just the word being queried.">
+    <header>
+      <div class="s-kicker">Read a verdict · Slide 7</div>
+      <h1 class="s-title">Is Adam an animal?</h1>
+    </header>
+    <div class="s-body">
+      <p class="big-expr">animal(Adam). <span class="mint">TRUE</span></p>
+      <div class="examples">
+        <article class="example"><h2>Evidence</h2><p>Adam is a dog.</p></article>
+        <article class="example"><h2>Rule</h2><p>Every dog is an animal.</p></article>
+        <article class="example"><h2>Conclusion</h2><p>Adam is an animal.</p></article>
+      </div>
+    </div>
+    <footer class="s-footer">This query needs one rule application. The eating rule plays no part.</footer>
+  </section>
+
+  <section class="slide light" data-num="8" data-name="Is Adam a bird?"
+    data-note="Keep exactly the same premises. The engine can finish the bird search without finding a supporting fact or rule. Next, return to the successful query and trace its evidence.">
+    <header>
+      <div class="s-kicker">Read a verdict · Slide 8</div>
+      <h1 class="s-title">Is Adam a bird?</h1>
+    </header>
+    <div class="s-body">
+      <p class="big-expr">bird(Adam). <span class="coral">FALSE</span></p>
+      <div class="examples">
+        <article class="example"><h2>What could support it?</h2><p>A fact that Adam is a bird, or a rule that concludes he is one.</p></article>
+        <article class="example"><h2>What did the search find?</h2><p>The knowledge base supplies neither. The search finishes with no supporting evidence.</p></article>
+      </div>
+    </div>
+    <footer class="s-footer">Here, <strong>closed-world false</strong> means the claim cannot be derived from these premises.</footer>
+  </section>
+
+  <section class="slide dark" data-num="9" data-name="Which input justifies each step?"
+    data-note="Follow the evidence backward from Adam eats. The source numbers record the order in which the statements were loaded. Open the eating rule next.">
+    <header>
+      <div class="s-kicker">Source citations · Slide 9</div>
+      <h1 class="s-title">Which input justifies each step?</h1>
+    </header>
+    <div class="s-body">
+      <p class="lead">Start with “Adam eats” and follow the evidence back to the given fact.</p>
+      <div class="inspector">
+        <div class="choices" id="s9-choices"></div>
+        <article class="example" id="s9-detail" aria-live="polite"></article>
+      </div>
+    </div>
+    <footer class="s-footer">A source number identifies an input statement. The first statement loaded is source #0.</footer>
+  </section>
+
+  <section class="slide dark" data-num="10" data-name="Open the rule “Every animal eats”"
+    data-note="Use Adam in both positions. Another individual’s animal fact would not establish that Adam eats. Next, show how Rust stores these two parts and their source.">
+    <header>
+      <div class="s-kicker">Inside a rule · Slide 10</div>
+      <h1 class="s-title">Open the rule “Every animal eats”</h1>
+    </header>
+    <div class="s-body">
+      <p class="big-expr">eats(every animal).</p>
+      <div class="examples">
+        <article class="example"><h2>What must already hold?</h2><p class="statement">Adam is an animal.</p></article>
+        <article class="example"><h2>What follows for that individual?</h2><p class="statement">Adam eats.</p></article>
+      </div>
+    </div>
+    <footer class="s-footer">The rule works for any individual. In this query, both parts refer to Adam.</footer>
+  </section>
+
+  <section class="slide dark" data-num="11" data-name="How Rust stores a rule"
+    data-note="Select each question to map the familiar rule to its fields. The source citation lets a later proof name this exact input. Next, send a question to the session.">
+    <header>
+      <div class="s-kicker">Inside the knowledge base · Slide 11</div>
       <h1 class="s-title">How Rust stores a rule</h1>
-    </div>
-
+    </header>
     <div class="s-body">
-      <div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px;">
-        <span class="big-expr">eats(every animal).</span>
-        <span class="mono muted" style="font-size:clamp(12px,1.1vw,16px);">Assertion #1 · rule ordinal 0 · <span class="coral">UniversalRuleRecord</span></span>
-      </div>
-
-      <div class="split">
-        <div id="s11-rows"></div>
-        <div class="vdiv"></div>
-        <div class="detail-card" id="s11-detail" style="display:flex;flex-direction:column;justify-content:space-between;"></div>
+      <p class="lead">Rust stores “Every animal eats” in a <code>UniversalRuleRecord</code>.</p>
+      <div class="inspector">
+        <div class="choices" id="s11-choices"></div>
+        <article class="example" id="s11-detail" aria-live="polite"></article>
       </div>
     </div>
-
-    <div class="s-footer">
-      <span class="f-label">Source registry</span>
-      <span class="f-text">Citation <code>#1/0</code> traces back to Assertion #1, rule 0. Click any field on the left to inspect its Rust type and registration invariant.</span>
-    </div>
+    <footer class="s-footer">Source #1 is the second statement loaded. Rule 0 is the first rule produced from that statement.</footer>
   </section>
 
-  <!-- ================= SLIDE 12 (Light) ================= -->
   <section class="slide light" data-num="12" data-name="From the query menu to a Rust session"
-    data-note="admit_kb creates a fresh CoreSession, skips comments, and asserts each line transactionally. Any bad line drops the whole candidate. The query runs read-only against its own compiled LogicBuffer.">
-    <div>
-      <div class="s-top">
-        <div class="s-kicker">Making a query · Slide 12</div>
-        <div class="kb-pill">KB <span class="hi">#0</span> animal(every dog) · <span class="hi">#1</span> eats(every animal) · <span class="hi">#2</span> dog(Adam)</div>
-      </div>
+    data-note="Follow the selected playground question into the session. The answer includes a trace, while the three input statements retain their IDs. Next, inspect the query’s own six rows.">
+    <header>
+      <div class="s-kicker">Making a query · Slide 12</div>
       <h1 class="s-title">From the query menu to a Rust session</h1>
-    </div>
-
+    </header>
     <div class="s-body">
-      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
-        <span class="big-expr">eats(Adam).</span>
-        <span class="mono muted" style="font-size:clamp(11px,1vw,14px);">Click a step to inspect exact Rust call &amp; session state</span>
-      </div>
-
-      <div class="split">
-        <div id="s12-rows"></div>
-        <div class="vdiv"></div>
-        <div class="detail-card" id="s12-detail"></div>
+      <p class="lead">The playground loads the three statements, then runs <code>eats(Adam).</code> as a query.</p>
+      <div class="inspector">
+        <div class="choices" id="s12-choices"></div>
+        <article class="example" id="s12-detail" aria-live="polite"></article>
       </div>
     </div>
-
-    <div class="s-footer">
-      <span class="f-label">After the query</span>
-      <span class="f-text">The session still holds the exact same three assertion IDs (<code>#0</code>, <code>#1</code>, <code>#2</code>). The query gets its own graph.</span>
-    </div>
+    <footer class="s-footer">The session returns a verdict and its proof trace.</footer>
   </section>
 
-  <!-- ================= SLIDE 13 (Dark) ================= -->
   <section class="slide dark" data-num="13" data-name="A query becomes a flat logic graph"
-    data-note="Start with “Does Adam eat?” at row 5. Select its child, row 4, to see the two conditions joined by And. Follow row 2 to see how Adam is linked to the eating event. Each child is stored before its parent.">
-    <div>
-      <div class="s-top">
-        <div class="s-kicker">Query in memory · Slide 13</div>
-        <div class="kb-pill">KB #0 animal(every dog) · #1 eats(every animal) · #2 dog(Adam)</div>
-      </div>
+    data-note="Start with “Does Adam eat?” at row 5. Select its child, row 4, to see the two conditions joined by And. Follow row 2 to see how Adam is linked to the eating event. Each child is stored before its parent. Next, follow the rules that can establish the root question.">
+    <header>
+      <div class="s-kicker">Query in memory · Slide 13</div>
       <h1 class="s-title">A query becomes a flat logic graph</h1>
-    </div>
-
+    </header>
     <div class="s-body">
       <div class="split">
-        <div style="display:flex;flex-direction:column;justify-content:space-between;gap:10px;">
+        <div class="query-inspector">
           <div>
             <div class="big-expr" style="margin-bottom:8px;">eats(Adam).</div>
             <div style="font-family:var(--display);font-weight:700;font-size:clamp(16px,1.6vw,22px);">LogicBuffer</div>
@@ -565,322 +653,165 @@
     </div>
   </section>
 
-  <!-- ================= SLIDE 14 (Dark) ================= -->
   <section class="slide dark" data-num="14" data-name="How a rule becomes a smaller goal"
-    data-note="Walk through all 3 stages of process_phase in reasoning.rs: borrowing the pre-sorted rule bucket, unifying with witness congruence (bidirectional pattern matching), and substituting bindings into recursive subgoals.">
-    <div>
-      <div class="s-top">
-        <div class="s-kicker">Rust proof search · Slide 14</div>
-        <div class="kb-pill">KB #0 animal(every dog) · #1 eats(every animal) · #2 dog(Adam)</div>
-      </div>
+    data-note="Start at the desired conclusion. Follow the animal rule and then the dog rule until the search reaches a stored fact. Next, read the resulting proof in the opposite direction.">
+    <header>
+      <div class="s-kicker">Backward search · Slide 14</div>
       <h1 class="s-title">How a rule becomes a smaller goal</h1>
-    </div>
-
+    </header>
     <div class="s-body">
-      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;border-bottom:1px solid var(--rule);padding-bottom:8px;">
-        <div class="mono coral" style="font-size:clamp(15px,1.6vw,23px);font-weight:700;">
-          <span id="g-eats">eats(Adam)</span> &nbsp;→&nbsp; <span id="g-animal">animal(Adam)</span> &nbsp;→&nbsp; <span id="g-dog">dog(Adam)</span>
-        </div>
-        <div class="btn-row" id="s14-btns"></div>
-      </div>
-
-      <div class="split">
-        <div id="s14-rows"></div>
-        <div class="vdiv"></div>
-        <div class="detail-card" id="s14-detail"></div>
+      <p class="lead">Does Adam eat? &nbsp;→&nbsp; Is Adam an animal? &nbsp;→&nbsp; Is Adam a dog?</p>
+      <div class="inspector">
+        <div class="choices" id="s14-choices"></div>
+        <article class="example" id="s14-detail" aria-live="polite"></article>
       </div>
     </div>
-
-    <div class="s-footer">
-      <span class="f-label">Cycle &amp; groundness</span>
-      <span class="f-text"><code>visited</code> tracks <code>cycle_key(fact)</code>; stored facts never hold <code>PatternVar</code>, so unification needs no occurs check (<code>proofs/Unify.lean</code>).</span>
-    </div>
+    <footer class="s-footer">A stored fact ends this branch of the search. It gives the proof a starting point.</footer>
   </section>
 
-  <!-- ================= SLIDE 15 (Dark) ================= -->
   <section class="slide dark" data-num="15" data-name="A stored fact closes the proof"
-    data-note="Why 24 steps? Each predicate expands to 3 stored atoms (event + _x1 + _x2). Click any of the 3 KB cards or any of the 24 step chips (0..23) to highlight direct children (mint) and parent consumers (lavender).">
-    <div>
-      <div class="s-top">
-        <div class="s-kicker">Rust proof search · Slide 15</div>
-        <div class="kb-pill"><span class="hi">#0 #1 #2</span> KB inputs · <span class="la">[0..23]</span> proof Vec · <span class="mi">sk_3</span> event key</div>
-      </div>
+    data-note="Start with source #2 and select the two rule cards in turn. Inspect any proof step to see what it uses. The final step supplies the event that answers the query. Next, compare the other outcomes a search can reach.">
+    <header>
+      <div class="s-kicker">Read the trace · Slide 15</div>
       <h1 class="s-title">A stored fact closes the proof</h1>
-    </div>
-
+    </header>
     <div class="s-body">
-      <div class="mono mint" style="font-size:clamp(12px,1.2vw,17px);">if inner.fact_store.contains(fact) { return true; }</div>
-
-      <div class="chain-3">
-        <div class="kb-card" data-jump="0" id="card-2">
-          <div class="mono mint" style="font-size:10px;font-weight:700;">KB ASSERTION</div>
-          <div class="kb-num mint">#2</div>
-          <div class="mono" style="font-size:clamp(11px,1vw,14px);">dog(Adam).</div>
-          <div class="sub-hint">Given · steps [0, 1, 2]</div>
-        </div>
-        <div class="chain-arrow">→</div>
-        <div class="kb-card" data-jump="3" id="card-0">
-          <div class="mono lav" style="font-size:10px;font-weight:700;">KB RULE</div>
-          <div class="kb-num lav">#0</div>
-          <div class="mono" style="font-size:clamp(11px,1vw,14px);">animal(every dog).</div>
-          <div class="sub-hint">Derived · step[3] ← [0, 1, 2]</div>
-        </div>
-        <div class="chain-arrow">→</div>
-        <div class="kb-card active" data-jump="12" id="card-1">
-          <div class="mono lav" style="font-size:10px;font-weight:700;">KB RULE</div>
-          <div class="kb-num lav">#1</div>
-          <div class="mono" style="font-size:clamp(11px,1vw,14px);">eats(every animal).</div>
-          <div class="sub-hint">Derived · step[12] ← [3, 7, 11]</div>
-        </div>
+      <div class="chain-3" id="proof-sources">
+        <button class="kb-card" data-jump="0">Adam is a dog.<small>Source #2 · Given fact</small></button>
+        <span class="chain-arrow">→</span>
+        <button class="kb-card" data-jump="3">Adam is an animal.<small>Source #0 · Dog rule</small></button>
+        <span class="chain-arrow">→</span>
+        <button class="kb-card" data-jump="12">Adam eats.<small>Source #1 · Eating rule</small></button>
       </div>
-
-      <div>
-        <div class="mono muted" style="font-size:11px;">Flat <code>ProofTrace.steps</code> (click any step 0..23 — <span class="mint">mint = children</span>, <span class="lav">lavender = cited by</span>):</div>
-        <div class="step-strip" id="s15-strip"></div>
-      </div>
-      <div class="detail-card" id="s15-detail" style="padding:9px 13px;"></div>
+      <div><p>Two rule applications produce 24 recorded steps. The trace includes events, their participants, and references to earlier evidence.</p><div class="step-strip" id="s15-strip"></div></div>
+      <article class="example" id="s15-detail" aria-live="polite"></article>
     </div>
+    <footer class="s-footer">Source numbers identify inputs. Query rows describe the question. Proof steps record how Nibli answered it.</footer>
+  </section>
 
-    <div class="s-footer">
-      <span class="f-label">Root witness</span>
-      <span class="f-text"><code>step[23]</code> records event key <code>sk_3(adam)</code> as the existential witness; <code>ProofRef</code> memo hits avoid duplicating subtrees.</span>
+  <section class="slide dark" data-num="16" data-name="What did the search establish?"
+    data-note="Compare a completed search with an interrupted search. The cycle and budget examples illustrate cutoffs inside proof search. Next, look at how Nibli avoids recording work it may repeat.">
+    <header>
+      <div class="s-kicker">Read a verdict · Slide 16</div>
+      <h1 class="s-title">What did the search establish?</h1>
+    </header>
+    <div class="s-body">
+      <p class="lead">A proof, a finished search with no evidence, and an interrupted search carry different information.</p>
+      <div class="inspector">
+        <div class="choices" id="s16-choices"></div>
+        <article class="example" id="s16-detail" aria-live="polite"></article>
+      </div>
     </div>
   </section>
 
-  <!-- ================= SLIDE 16 (Dark) ================= -->
-  <section class="slide dark" data-num="16" data-name="What Rust records when no witness exists"
-    data-note="Toggle between the four verdict classes: closed-world FALSE (cwa_false=true), depth cutoff ResourceExceeded(Depth), cycle cutoff Unknown(CycleCut), and monotonic TRUE.">
-    <div>
-      <div class="s-top">
-        <div class="s-kicker">Rust proof search · Slide 16</div>
-        <div class="kb-pill">4-valued verdicts: <span class="mi">TRUE</span> · <span class="hi">FALSE</span> · <span class="la">UNKNOWN</span> · RESOURCE_EXCEEDED</div>
-      </div>
-      <h1 class="s-title">What Rust records when no witness exists</h1>
-    </div>
-
-    <div class="s-body">
-      <div class="btn-row" id="s16-btns"></div>
-      <div class="split split-eq">
-        <div class="detail-card" id="s16-left"></div>
-        <div class="vdiv"></div>
-        <div class="detail-card" id="s16-right"></div>
-      </div>
-    </div>
-
-    <div class="s-footer">
-      <span class="f-label">Fallback line</span>
-      <span class="f-text"><code>let verdict = best_result.unwrap_or(QueryResult::False);</code> — non-definitive outcomes never silently collapse into <code>False</code>.</span>
-    </div>
-  </section>
-
-  <!-- ================= SLIDE 17 (Dark) ================= -->
   <section class="slide dark" data-num="17" data-name="Where Rust saves work"
-    data-note="Three concrete Rust savings: write-time sorted rule buckets (zero-copy slice borrow), monomorphized NoOpSink (const RECORDING = false eliminates trace branches during probing), and single-pass RecordingSink at the resolving depth.">
-    <div>
-      <div class="s-top">
-        <div class="s-kicker">Rust performance · Slide 17</div>
-        <div class="kb-pill">try_backward_chain_core&lt;S: TraceSink&gt;</div>
-      </div>
+    data-note="The engine indexes rules at admission, probes possible depths, and can record a proof at the resolving depth. Next, follow the same query on three execution targets.">
+    <header>
+      <div class="s-kicker">Rust performance · Slide 17</div>
       <h1 class="s-title">Where Rust saves work</h1>
-    </div>
-
+    </header>
     <div class="s-body">
-      <div class="split">
-        <div id="s17-rows"></div>
-        <div class="vdiv"></div>
-        <div class="detail-card" id="s17-detail"></div>
+      <p class="lead">Finding an answer and recording its explanation have different costs.</p>
+      <div class="inspector">
+        <div class="choices" id="s17-choices"></div>
+        <article class="example" id="s17-detail" aria-live="polite"></article>
       </div>
-    </div>
-
-    <div class="s-footer">
-      <span class="f-label">Monomorphization</span>
-      <span class="f-text"><code>try_backward_chain_core&lt;S: TraceSink&gt;(...)</code> compiles to two specialized versions: zero-allocation verdict probing and single-pass proof recording.</span>
     </div>
   </section>
 
-  <!-- ================= SLIDE 18 (Light) ================= -->
-  <section class="slide light" data-num="18" data-name="How the playground embeds the reasoner"
-    data-note="Pure safe Rust means no C++ FFI solver runtime. Click each target (Native, Browser Wasm, WASI Preview 2) to inspect how the exact same CoreSession runs and produces identical 24-step traces.">
-    <div>
-      <div class="s-top">
-        <div class="s-kicker">Rust in the browser · Slide 18</div>
-        <div class="kb-pill">Zero C++ FFI · 3-target parity (24-step proof)</div>
-      </div>
-      <h1 class="s-title">How the playground embeds the reasoner</h1>
-    </div>
-
+  <section class="slide light" data-num="18" data-name="Where does the query run?"
+    data-note="Start with the browser. Then compare the native entry point and the WASI component boundary. Next, use the same reasoning mechanism to answer an access question.">
+    <header>
+      <div class="s-kicker">Rust deployment · Slide 18</div>
+      <h1 class="s-title">Where does the query run?</h1>
+    </header>
     <div class="s-body">
-      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
-        <span class="big-expr">dx build --release</span>
-        <div class="btn-row" id="s18-btns"></div>
+      <p class="lead">Each target evaluates <code>eats(Adam).</code> using the same knowledge base. Select a target to see how the question reaches the engine.</p>
+      <div class="inspector">
+        <div class="choices" id="s18-choices"></div>
+        <article class="example" id="s18-detail" aria-live="polite"></article>
       </div>
-      <div class="split split-eq">
-        <div class="detail-card" id="s18-left"></div>
-        <div class="vdiv"></div>
-        <div class="detail-card" id="s18-right"></div>
-      </div>
-    </div>
-
-    <div class="s-footer">
-      <span class="f-label">Offline parity</span>
-      <span class="f-text"><code>session.query_text_with_proof(query_text)</code> — once static assets load, parsing, reasoning, and proof rendering run locally with no network round trip.</span>
     </div>
   </section>
 
-  <!-- ================= SLIDE 19 (Dark) ================= -->
   <section class="slide dark" data-num="19" data-name="Who may update Doc1?"
-    data-note="Authorization reuses the exact same variable unification. Toggle principals to see how ephemeral request facts change the authorization verdict.">
-    <div>
-      <div class="s-top">
-        <div class="s-kicker">Authorization / nibli-auth · Slide 19</div>
-        <div class="kb-pill">Policy: <span class="hi">owns($a, $r) → authorized($a, "update", $r)</span></div>
-      </div>
+    data-note="Compare the two requests under the same owner rule. Bind the user and document together, then look for the matching ownership fact. Next, change both the caller and the HTTP method.">
+    <header>
+      <div class="s-kicker">Authorization · Slide 19</div>
       <h1 class="s-title">Who may update Doc1?</h1>
-    </div>
-
+    </header>
     <div class="s-body">
-      <pre class="code" style="font-size:clamp(13px,1.35vw,19px);padding:12px 16px;">all $a, $r: owns($a, $r) -&gt; authorized($a, "update", $r).</pre>
-      <div class="split split-eq">
-        <div class="detail-card" style="border-color:rgba(56,227,166,0.45);">
-          <div class="mono muted" style="font-size:12px;">Alice’s request</div>
-          <div class="mono" style="font-size:clamp(14px,1.4vw,19px);margin:8px 0;">owns(Alice, Doc1).</div>
-          <div style="font-family:var(--display);font-size:clamp(24px,2.5vw,36px);font-weight:700;color:var(--mint);">ALLOW</div>
-          <div class="sub-hint" style="margin-top:8px;">Bindings: <code>$a → Alice</code>, <code>$r → Doc1</code> → <code>QueryResult::True</code></div>
-        </div>
-        <div class="vdiv"></div>
-        <div class="detail-card" style="border-color:rgba(255,107,107,0.45);">
-          <div class="mono muted" style="font-size:12px;">Bob’s request</div>
-          <div class="mono muted" style="font-size:clamp(14px,1.4vw,19px);margin:8px 0;">(empty request context)</div>
-          <div style="font-family:var(--display);font-size:clamp(24px,2.5vw,36px);font-weight:700;color:var(--red);">DENY</div>
-          <div class="sub-hint" style="margin-top:8px;">No grant in context or policy → closed-world <code>QueryResult::False</code></div>
-        </div>
+      <p class="lead">An owner may update the document they own.</p>
+      <div class="examples">
+        <article class="example"><h2>Alice’s request · ALLOW</h2><p><code>owns(Alice, Doc1).</code></p><p>Alice and Doc1 fill the two places in the ownership rule. That establishes permission to update this document.</p></article>
+        <article class="example"><h2>Bob’s request · DENY</h2><p>Bob has no request facts.</p><p>The policy has no evidence granting Bob an update to Doc1.</p></article>
       </div>
     </div>
+    <footer class="s-footer">The handler grants access only when the engine returns True.</footer>
+  </section>
 
-    <div class="s-footer">
-      <span class="f-label">Conservative allow</span>
-      <span class="f-text"><code>Decision::from_query</code> sets <code>allowed = matches!(verdict, Verdict::True)</code> — <code>False</code>, <code>Unknown</code>, and <code>ResourceExceeded</code> all deny safely.</span>
+  <section class="slide light" data-num="20" data-name="What does the HTTP handler return?"
+    data-note="Try Dave on both endpoints. The tenant rule grants read access, and the handler chooses which fields to return. Compare that with Alice’s ownership rule. Next, apply the same matching idea in two other domains.">
+    <header>
+      <div class="s-kicker">Authorization in Axum · Slide 20</div>
+      <h1 class="s-title">What does the HTTP handler return?</h1>
+    </header>
+    <div class="s-body">
+      <div class="btn-row" id="s20-agents" aria-label="Caller"></div>
+      <div class="btn-row" id="s20-methods" aria-label="Request"></div>
+      <div class="examples" aria-live="polite">
+        <article class="example" id="s20-left"></article>
+        <article class="example" id="s20-right"></article>
+      </div>
     </div>
   </section>
 
-  <!-- ================= SLIDE 20 (Light) ================= -->
-  <section class="slide light" data-num="20" data-name="The decision inside a Rust handler"
-    data-note="Interactive Axum simulator mirroring examples/auth-axum/src/main.rs. Toggle X-Agent (Alice, Bob, Carol, Dave) and endpoint (PUT verdict path vs GET explain path) to inspect the live Rust call and HTTP response.">
-    <div>
-      <div class="s-top">
-        <div class="s-kicker">Authorization / Axum · Slide 20</div>
-        <div class="kb-pill">examples/auth-axum/src/main.rs</div>
-      </div>
-      <h1 class="s-title">The decision inside a Rust handler</h1>
-    </div>
-
+  <section class="slide dark" data-num="21" data-name="Which facts belong together?"
+    data-note="In each teaching preset, point to the identifiers shared by the facts. A match in one record cannot supply a missing match in another case or episode. The book follows the same route from a small proof to scoped reasoning.">
+    <header>
+      <div class="s-kicker">Playground case studies · Slide 21</div>
+      <h1 class="s-title">Which facts belong together?</h1>
+    </header>
     <div class="s-body">
-      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
-        <div class="btn-row" id="s20-agents"></div>
-        <div class="btn-row" id="s20-methods"></div>
-      </div>
-      <pre class="code" id="s20-call" style="font-size:clamp(12px,1.2vw,16px);"></pre>
-      <div class="split split-eq">
-        <div class="detail-card" id="s20-left"></div>
-        <div class="vdiv"></div>
-        <div class="detail-card" id="s20-right"></div>
+      <div class="examples">
+        <article class="example"><h2>Consent for CaseA</h2><p>CaseA links ControllerA to Adam’s records for ResearchPurpose.</p><p>The evidence must match the controller, person, records, case, and purpose in the rule. Consent for a different case cannot establish this permission.</p></article>
+        <article class="example"><h2>A medication review flag</h2><p>Adam’s assessment names EpisodeA and a particular drug pair.</p><p>Both exposures must belong to Adam in EpisodeA. Even with a shared metabolic pathway, an exposure from a different patient or episode cannot complete this assessment.</p></article>
       </div>
     </div>
+    <footer class="s-footer">These examples derive a scoped permission and a review duty from the supplied facts.</footer>
+  </section>
 
-    <div class="s-footer">
-      <span class="f-label">Two-path API</span>
-      <span class="f-text"><code>PUT</code> runs the fast <code>tls::can</code> verdict path (<code>NoOpSink</code>); <code>GET ?explain=true</code> calls <code>tls::explain</code> on demand (<code>RecordingSink</code>).</span>
+  <section class="slide light" data-num="22" data-name="Follow the examples in the book"
+    data-note="Point readers back to the examples they have just seen. The Syllogism and GDPR playground preset names also identify the corresponding chapters. Finish by having the audience try the two queries.">
+    <header>
+      <div class="s-kicker">Further reading · Slide 22</div>
+      <h1 class="s-title">Follow the examples in the book</h1>
+    </header>
+    <div class="s-body">
+      <h2 class="book-title">Ultimate Neuro-Symbolic Reasoning for AI Engineers</h2>
+      <p class="lead"><em>Auditable Reasoning Engines with Logic, Proof Traces, and WebAssembly</em> · Orange AVA</p>
+      <div class="examples">
+        <article class="example"><h2>Chapter 18 · Syllogism</h2><p>Follow Adam’s two-rule proof from English premises to source citations.</p></article>
+        <article class="example"><h2>Chapter 19 · Consent</h2><p>See how shared variables keep a permission tied to the case under review.</p></article>
+      </div>
     </div>
   </section>
 
-  <!-- ================= SLIDE 21 (Dark) ================= -->
-  <section class="slide dark" data-num="21" data-name="Consent and medication review"
-    data-note="Both teaching case studies rely on the exact same variable-binding mechanics: shared variables enforce case scope in consent and same-patient / same-episode matching in polypharmacy review.">
-    <div>
-      <div class="s-top">
-        <div class="s-kicker">Applications / Playground case studies · Slide 21</div>
-        <div class="kb-pill">Same engine · Domain-scoped variable binding</div>
-      </div>
-      <h1 class="s-title">Consent and medication review</h1>
-    </div>
-
+  <section class="slide dark" data-num="23" data-name="Try both answers in the playground"
+    data-note="Choose the Syllogism preset and run both queries. Ask someone to identify the given fact behind the successful answer and to explain what the false verdict says about the supplied premises. Invite questions.">
+    <header>
+      <div class="s-kicker">Your turn · Slide 23</div>
+      <h1 class="s-title">Try both answers in the playground</h1>
+    </header>
     <div class="s-body">
-      <div class="split split-eq">
-        <div class="detail-card">
-          <div class="mono coral" style="font-size:11.5px;font-weight:700;margin-bottom:6px;">CASE SCOPE · CONSENT</div>
-          <div style="font-family:var(--display);font-size:clamp(17px,1.6vw,22px);font-weight:700;margin-bottom:8px;">Consent for a processing case</div>
-          <p style="margin:0 0 10px;color:var(--muted);">
-            Does reviewed consent permit <code>ControllerA</code> to process <code>CaseA</code> for this purpose?
-            Shared variables bind controller, person, records, case, and purpose together.
-          </p>
-          <div class="sub-hint mint">Changing the case or purpose breaks unification → closed-world FALSE.</div>
-        </div>
-        <div class="vdiv"></div>
-        <div class="detail-card">
-          <div class="mono mint" style="font-size:11.5px;font-weight:700;margin-bottom:6px;">EXPOSURE MATCH · POLYPHARMACY</div>
-          <div style="font-family:var(--display);font-size:clamp(17px,1.6vw,22px);font-weight:700;margin-bottom:8px;">A polypharmacy review flag</div>
-          <p style="margin:0 0 10px;color:var(--muted);">
-            Both drug exposures must match the <strong>same patient</strong> and <strong>same episode</strong>,
-            with a shared metabolic pathway, before concluding a duty to review the pair.
-          </p>
-          <div class="sub-hint lav">Another patient’s exposure can never unify to complete the pair.</div>
-        </div>
+      <p class="lead">Open the playground and select <strong>Syllogism (Ch 18)</strong>.</p>
+      <div class="examples">
+        <article class="example"><h2>Run <code>eats(Adam).</code></h2><p>Expect TRUE. Follow the proof until you reach the input that says Adam is a dog.</p></article>
+        <article class="example"><h2>Run <code>bird(Adam).</code></h2><p>Expect FALSE. Inspect the trace to see how Nibli records a search that found no witness.</p></article>
       </div>
+      <div><a class="action" href="https://dhilipsiva.dev/nibli-playground/" target="_blank" rel="noopener">Open the playground ↗</a></div>
     </div>
-
-    <div class="s-footer">
-      <span class="f-label">Auditability</span>
-      <span class="f-text">Every conclusion stays narrowly bound to the exact facts and rules admitted — traceable back to source assertion IDs.</span>
-    </div>
-  </section>
-
-  <!-- ================= SLIDE 22–23 (Dark) ================= -->
-  <section class="slide dark" data-num="22–23" data-name="The book & playground"
-    data-note="Closing slide with book details and live playground link. Press G to jump to any slide or N to toggle notes.">
-    <div>
-      <div class="s-top">
-        <div class="s-kicker">Rust Bangalore / Dhilip C · Slides 22–23</div>
-        <div class="kb-pill">Orange AVA · dhilipsiva.dev/nibli-playground</div>
-      </div>
-      <h1 class="s-title">The book &amp; try the playground</h1>
-    </div>
-
-    <div class="s-body">
-      <div class="split split-eq">
-        <div class="detail-card" style="display:flex;flex-direction:column;justify-content:center;">
-          <div class="mono coral" style="font-size:12px;margin-bottom:6px;">THE BOOK · ORANGE AVA</div>
-          <div style="font-family:var(--display);font-size:clamp(20px,2vw,28px);font-weight:700;line-height:1.18;">
-            Ultimate Neuro-Symbolic Reasoning for AI Engineers
-          </div>
-          <p style="color:var(--muted);margin:10px 0 0;">
-            <em>Auditable Reasoning Engines with Logic, Proof Traces, and WebAssembly</em> — walks through
-            Adam’s syllogism, consent, polypharmacy review, Lean 4 verdict laws, and WebAssembly.
-          </p>
-        </div>
-        <div class="vdiv"></div>
-        <div class="detail-card" style="display:flex;flex-direction:column;justify-content:center;gap:12px;">
-          <div class="mono mint" style="font-size:12px;">TRY THE SYLLOGISM PRESET</div>
-          <div style="font-family:var(--display);font-size:clamp(18px,1.8vw,24px);font-weight:700;">
-            Run both queries locally in your browser
-          </div>
-          <div class="mono" style="font-size:clamp(12px,1.1vw,15px);">
-            <div><span class="mint">? eats(Adam).</span> &nbsp;→ TRUE (24 steps → #2 → #0 → #1)</div>
-            <div><span class="coral">? bird(Adam).</span> &nbsp;→ FALSE (ExistsFailed · cwa_false)</div>
-          </div>
-          <div>
-            <a href="https://dhilipsiva.dev/nibli-playground/" target="_blank" rel="noopener"
-               style="display:inline-block;font-family:var(--mono);font-size:13px;font-weight:700;background:var(--mint);color:#0b0b10;padding:8px 14px;border-radius:6px;text-decoration:none;">
-              https://dhilipsiva.dev/nibli-playground/ ↗
-            </a>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <div class="s-footer">
-      <span class="f-label">Questions welcome</span>
-      <span class="f-text">@dhilipsiva · Use <code>←</code> / <code>→</code> (or <code>Space</code>) to step slides, <code>G</code> for slide grid, <code>N</code> for notes.</span>
-    </div>
+    <footer class="s-footer">Questions welcome · @dhilipsiva</footer>
   </section>
 
 </div>
@@ -888,13 +819,13 @@
 <div id="progress"></div>
 
 <div id="notes-pop">
-  <div class="n-head"><span>SPEAKER / INTERNALS NOTE</span><span style="cursor:pointer" id="close-notes">✕</span></div>
+  <div class="n-head"><span>Speaker notes</span><button id="close-notes" aria-label="Close notes">✕</button></div>
   <div id="notes-body"></div>
 </div>
 
-<div id="drawer">
+<dialog id="drawer" aria-label="Choose a slide">
   <div class="drawer-grid" id="drawer-grid"></div>
-</div>
+</dialog>
 
 <footer id="bar">
   <div class="nav-group">
@@ -904,7 +835,7 @@
   </div>
   <div id="slide-label" style="color:var(--dark-ink);"></div>
   <div class="nav-group">
-    <button id="notes-btn">Notes (N)</button>
+    <button id="notes-btn" aria-controls="notes-pop" aria-expanded="false">Notes (N)</button>
     <button id="grid-btn">Slides (G)</button>
   </div>
 </footer>
@@ -928,181 +859,195 @@ const drawer = document.getElementById("drawer");
 const drawerGrid = document.getElementById("drawer-grid");
 
 function renderDrawer() {
-  drawerGrid.innerHTML = "";
-  slides.forEach((s, i) => {
-    const btn = document.createElement("button");
-    btn.className = "thumb" + (i === current ? " current" : "");
-    btn.innerHTML = `<div class="t-num">SLIDE ${esc(s.dataset.num)}</div><div class="t-title">${esc(s.dataset.name)}</div>`;
-    btn.onclick = () => { go(i); drawer.classList.remove("open"); };
-    drawerGrid.appendChild(btn);
+  drawerGrid.replaceChildren();
+  slides.forEach((s, index) => {
+    const button = document.createElement("button");
+    button.className = index === current ? "thumb current" : "thumb";
+    button.innerHTML = `<div class="t-num">Slide ${esc(s.dataset.num)}</div><div class="t-title">${esc(s.dataset.name)}</div>`;
+    button.onclick = () => { drawer.close(); go(index); };
+    drawerGrid.append(button);
   });
 }
 
-function go(idx) {
-  current = Math.max(0, Math.min(slides.length - 1, idx));
-  slides.forEach((s, i) => s.classList.toggle("active", i === current));
-  const s = slides[current];
-  if (s.dataset.num === "13") initS13();
-  counterEl.textContent = `Slide ${s.dataset.num} (${current + 1}/${slides.length})`;
-  labelEl.textContent = s.dataset.name;
-  progEl.style.width = `${((current + 1) / slides.length) * 100}%`;
+function go(index) {
+  current = Math.max(0, Math.min(slides.length - 1, index));
+  slides.forEach((slide, i) => slide.classList.toggle("active", i === current));
+  const slide = slides[current];
+  if (slide.dataset.num === "3") resetInferences();
+  if (slide.dataset.num === "13") initS13();
+  counterEl.textContent = `Slide ${current + 1} of ${slides.length}`;
+  labelEl.textContent = slide.dataset.name;
+  progEl.style.width = `${(current + 1) / slides.length * 100}%`;
   prevBtn.disabled = current === 0;
   nextBtn.disabled = current === slides.length - 1;
-  notesBody.textContent = s.dataset.note || "";
-  history.replaceState(null, "", `#slide-${s.dataset.num}`);
-  if (drawer.classList.contains("open")) renderDrawer();
+  notesBody.textContent = slide.dataset.note;
+  history.replaceState(null, "", `#slide-${slide.dataset.num}`);
+}
+
+const stage = document.getElementById("stage");
+function fitSlide() {
+  const scale = Math.min((stage.clientWidth - 24) / 1280, (stage.clientHeight - 20) / 720);
+  stage.style.setProperty("--slide-scale", scale);
+}
+new ResizeObserver(fitSlide).observe(stage);
+fitSlide();
+
+function toggleDrawer() {
+  if (drawer.open) { drawer.close(); return; }
+  renderDrawer();
+  drawer.showModal();
+  drawerGrid.querySelector(".current").focus();
 }
 
 prevBtn.onclick = () => go(current - 1);
 nextBtn.onclick = () => go(current + 1);
-document.getElementById("notes-btn").onclick = () => notesPop.classList.toggle("open");
-document.getElementById("close-notes").onclick = () => notesPop.classList.remove("open");
-document.getElementById("grid-btn").onclick = () => { renderDrawer(); drawer.classList.toggle("open"); };
-drawer.onclick = e => { if (e.target === drawer) drawer.classList.remove("open"); };
+const notesBtn = document.getElementById("notes-btn");
+function showNotes(visible) {
+  notesPop.classList.toggle("open", visible);
+  notesBtn.setAttribute("aria-expanded", String(visible));
+}
+notesBtn.onclick = () => showNotes(!notesPop.classList.contains("open"));
+document.getElementById("close-notes").onclick = () => { showNotes(false); notesBtn.focus(); };
+document.getElementById("grid-btn").onclick = toggleDrawer;
+drawer.onclick = event => { if (event.target === drawer) drawer.close(); };
 
 document.addEventListener("keydown", e => {
-  if (e.key === "ArrowRight" || e.key === "PageDown" || e.key === " ") {
-    const navigatingFromTree = e.key !== " " && e.target.closest("#s13-nodes");
-    if (navigatingFromTree || !e.target.closest("button, a")) { e.preventDefault(); go(current + 1); }
-  } else if (e.key === "ArrowLeft" || e.key === "PageUp") {
-    e.preventDefault(); go(current - 1);
-  } else if (e.key === "Home") {
-    e.preventDefault(); go(0);
-  } else if (e.key === "End") {
-    e.preventDefault(); go(slides.length - 1);
-  } else if (e.key.toLowerCase() === "g") {
-    renderDrawer(); drawer.classList.toggle("open");
-  } else if (e.key.toLowerCase() === "n") {
-    notesPop.classList.toggle("open");
-  } else if (e.key === "Escape") {
-    drawer.classList.remove("open"); notesPop.classList.remove("open");
+  if (e.altKey || e.ctrlKey || e.metaKey) return;
+  if (e.key.toLowerCase() === "g") { toggleDrawer(); return; }
+  if (drawer.open) return;
+  if (e.key.toLowerCase() === "n") { showNotes(!notesPop.classList.contains("open")); return; }
+  if (e.key === "Escape") { showNotes(false); return; }
+  if (e.key === " " && e.target.closest("button, a")) return;
+  const destinations = { ArrowRight: current + 1, PageDown: current + 1, " ": current + 1,
+    ArrowLeft: current - 1, PageUp: current - 1, Home: 0, End: slides.length - 1 };
+  if (Object.hasOwn(destinations, e.key)) {
+    e.preventDefault();
+    go(destinations[e.key]);
   }
 });
 
-// ─── Slide 11: UniversalRuleRecord ─────────────────────────────────────────
-const S11_ROWS = [
-  {
-    left: "typed_conditions",
-    color: "lav",
-    right: "animal · animal_x1 · animal_x2",
-    hint: "event · place 1 (animal) · place 2 (species)",
-    title: "typed_conditions: Vec<StoredFact>",
-    desc: "Compiled antecedent templates using GroundTerm::PatternVar for both the quantified individual (x__v0) and the condition event variable (ev__0). Every entry is checked recursively after unification substitutes bindings.",
-    code: `[Bare(animal(ev__0)),\n Bare(animal_x1(ev__0, x__v0)),\n Bare(animal_x2(ev__0, _))]`
-  },
-  {
-    left: "typed_conclusions",
-    color: "mint",
-    right: "eats · eats_x1 · eats_x2",
-    hint: "event · place 1 (eater) · place 2 (food)",
-    title: "typed_conclusions: Vec<StoredFact>",
-    desc: "Executable head templates. The conclusion event is a dependent Skolem function sk_3(x__v0) bound to x__v0. register_rule fails closed if this vector is empty.",
-    code: `[Bare(eats(sk_3(x__v0))),\n Bare(eats_x1(sk_3(x__v0), x__v0)),\n Bare(eats_x2(sk_3(x__v0), _))]`
-  },
-  {
-    left: 'universal_rules["eats"]',
-    color: "ink",
-    right: "Conclusion predicate indexes candidate rules.",
-    hint: "KB #1/0 = Assertion #1, rule 0 · pre-sorted by priority",
-    title: 'HashMap<String, Vec<Arc<UniversalRuleRecord>>>',
-    desc: "At registration, Arc::clone(&rc) is inserted under each conclusion relation (\"eats\", \"eats_x1\", \"eats_x2\") and sort_rule_bucket keeps each bucket descending-sorted by priority.",
-    code: `let bucket = inner.universal_rules.entry(concl_rel).or_default();\nbucket.push(member);\nsort_rule_bucket(bucket);`
-  },
-  {
-    left: "identity + stratification",
-    color: "coral",
-    right: "RuleIdentity · pred_dep_graph · priority",
-    hint: "Deduplication + negative-cycle rollback",
-    title: "Collision-safe identity & stratification check",
-    desc: "RuleIdentity deduplicates structurally identical rules while accumulating source citations (#1/0). check_stratification rolls back pred_dep_graph atomically if a rule creates a cycle through negation.",
-    code: `if let Err(e) = check_stratification(&inner.pred_dep_graph) {\n    // truncate pred_dep_graph back to exact prior lengths\n    return Err(e);\n}`
+// Buttons stay mounted so selecting a detail preserves keyboard focus.
+function choiceButtons(container, labels, onSelect, className = "chip") {
+  const buttons = labels.map((label, index) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = className;
+    button.textContent = label;
+    button.onclick = () => select(index);
+    container.append(button);
+    return button;
+  });
+  function select(index) {
+    buttons.forEach((button, i) => button.setAttribute("aria-pressed", String(i === index)));
+    onSelect(index);
   }
-];
-
-function initS11() {
-  const rows = document.getElementById("s11-rows");
-  const det = document.getElementById("s11-detail");
-  function sel(i) {
-    rows.innerHTML = "";
-    S11_ROWS.forEach((r, idx) => {
-      const d = document.createElement("div");
-      d.className = "row-line" + (idx === i ? " selected" : "");
-      d.innerHTML = `
-        <div class="mono ${r.color}" style="font-size:clamp(11.5px,1.1vw,15.5px);font-weight:700;">${esc(r.left)}</div>
-        <div>
-          <div class="mono" style="font-size:clamp(11px,1.05vw,15px);">${esc(r.right)}</div>
-          <div class="sub-hint">${esc(r.hint)}</div>
-        </div>`;
-      d.onclick = () => sel(idx);
-      rows.appendChild(d);
-    });
-    const r = S11_ROWS[i];
-    det.innerHTML = `
-      <div>
-        <div class="mono coral" style="font-size:11px;margin-bottom:4px;">FIELD INSPECTOR · nibli-reason/src/kb.rs</div>
-        <div class="mono" style="font-weight:700;font-size:clamp(13px,1.2vw,16px);margin-bottom:8px;">${esc(r.title)}</div>
-        <div style="color:var(--muted);">${esc(r.desc)}</div>
-      </div>
-      <pre class="code">${esc(r.code)}</pre>`;
-  }
-  sel(0);
+  select(0);
 }
 
-// ─── Slide 12: UI → CoreSession ────────────────────────────────────────────
-const S12_ROWS = [
-  {
-    num: "1",
-    title: "Load the knowledge base",
-    call: "admit_kb(kb_text)",
-    sub: "The UI creates a fresh CoreSession.",
-    desc: "Allocates an isolated CoreSession::new(), trims each line, skips empty lines and `#` comments, and collects KR linter notes without touching any live session.",
-    code: `let session = CoreSession::new();\nfor raw in kb_text.lines() {\n    let line = raw.trim();\n    if line.is_empty() || line.starts_with('#') { continue; }\n    session.assert_text(line)?;\n}`
-  },
-  {
-    num: "2",
-    title: "Assert each KR statement",
-    call: "session.assert_text(line)",
-    sub: "It admits both rules and the dog fact.",
-    desc: "Compiles KR → AstBuffer → LogicBuffer, rejects query-only nodes (CountNode / ComputeNode), splits multi-root buffers, and runs inside kb.transaction(...) so a bad line discards the entire candidate session.",
-    code: `// Assigned IDs:\n#0  animal(every dog).   -> UniversalRuleRecord\n#1  eats(every animal).  -> UniversalRuleRecord\n#2  dog(Adam).           -> 3 ground facts (sk_4)`
-  },
-  {
-    num: "3",
-    title: "Evaluate the selected query",
-    call: "session.query_text_with_proof(query_text)",
-    sub: "It returns a verdict and a proof trace.",
-    desc: "Compiles query_text separately through the query compiler into its own LogicBuffer { nodes: 6, roots: [5] }. The KB assertion store is read-only during evaluation.",
-    code: `let (result, trace) = session.query_text_with_proof("eats(Adam).")?;\n// result == QueryResult::True\n// trace.steps.len() == 24, trace.root == 23`
-  }
-];
+const lessons = {
+  9: [
+    { label: "Adam eats", title: "Source #1 · All animals eat.",
+      body: "This rule supports the conclusion if Adam is an animal. Follow that claim to its source.",
+      code: "eats(every animal)." },
+    { label: "Adam is an animal", title: "Source #0 · All dogs are animals.",
+      body: "This rule supports the intermediate claim if Adam is a dog. One more source settles that question.",
+      code: "animal(every dog)." },
+    { label: "Adam is a dog", title: "Source #2 · Adam is a dog.",
+      body: "This line was supplied directly. The chain of citations ends at a given fact.",
+      code: "dog(Adam)." }
+  ],
+  11: [
+    { label: "What must hold?", title: "The individual must be an animal.",
+      body: "The condition templates describe an animal event and its participants. The variable for the individual will take Adam’s value during this search.",
+      code: "typed_conditions: Vec<StoredFact>\nanimal(ev__0)\nanimal_x1(ev__0, x__v0)\nanimal_x2(ev__0, _)" },
+    { label: "What follows?", title: "That same individual eats.",
+      body: "The conclusion templates describe an eating event. The eater is the individual from the condition. The food stays unspecified.",
+      code: "typed_conclusions: Vec<StoredFact>\neats(sk_3(x__v0))\neats_x1(sk_3(x__v0), x__v0)\neats_x2(sk_3(x__v0), _)" },
+    { label: "How will search find it?", title: "Look up rules that conclude “eats”.",
+      body: "Nibli indexes each conclusion relation when it registers the rule. A query can go straight to a short list of candidates.",
+      code: 'universal_rules["eats"]' },
+    { label: "Where did it come from?", title: "Source #1 supplied this rule.",
+      body: "Nibli keeps source citations for each rule identity. When two inputs register the same rule, the proof can cite both. Here the first rule from source #1 supplies the evidence.",
+      code: "assertion_id: 1\nrule_ordinal: 0" }
+  ],
+  12: [
+    { label: "1. Load the statements", title: "Create a session for this knowledge base.",
+      body: "The playground reads the input line by line, skipping comments and blank lines. A bad statement stops admission of this candidate session.",
+      code: "admit_kb(kb_text)\nCoreSession::new()" },
+    { label: "2. Record the inputs", title: "Give each statement a source number.",
+      body: "The first two statements register rules. The third supplies the fact about Adam. Later explanations can cite any of the three.",
+      code: "#0  animal(every dog).\n#1  eats(every animal).\n#2  dog(Adam)." },
+    { label: "3. Ask about Adam", title: "Compile and evaluate the question.",
+      body: "The question gets its own graph. The engine returns TRUE and a trace whose final step identifies a matching eating event.",
+      code: 'let (verdict, trace) =\n    session.query_text_with_proof("eats(Adam).")?;' }
+  ],
+  14: [
+    { label: "Does Adam eat?", title: "Find a rule that could establish the goal.",
+      body: "The search looks up rules whose conclusion matches “eats”. Source #1 supplies one. Its condition becomes the next question about Adam.",
+      code: "Goal     eats(Adam)\nSource   #1  eats(every animal)." },
+    { label: "Is Adam an animal?", title: "Carry Adam into the next question.",
+      body: "Matching a rule to the goal is called unification. Here it binds the rule’s variable to Adam. Source #0 can establish that Adam is an animal if it can establish that he is a dog.",
+      code: "Goal     animal(Adam)\nSource   #0  animal(every dog)." },
+    { label: "Is Adam a dog?", title: "Find the fact the rules depend on.",
+      body: "Source #2 directly supplies the dog fact. The engine can now justify the animal claim and then the eating claim.",
+      code: "Goal     dog(Adam)\nSource   #2  dog(Adam)." }
+  ],
+  16: [
+    { label: "A proof exists", title: "TRUE · Does Adam eat?",
+      body: "The dog fact and two rules supply a complete chain. The final proof step identifies the eating event that answers the query.",
+      code: "eats(Adam).\nQueryResult::True\ntrace.root = 23" },
+    { label: "The search finishes", title: "FALSE · Is Adam a bird?",
+      body: "The search finishes without finding a bird fact or a rule that derives one. The trace records that this answer depends on the contents of this knowledge base.",
+      code: "bird(Adam).\nProofRule::ExistsFailed\ntrace.cwa_false = true" },
+    { label: "A branch repeats", title: "UNKNOWN · A rule leads back to an open goal.",
+      body: "Imagine rules in both directions between dog and animal, with no starting fact. When a branch returns to a goal already on its path, the cycle check stops that branch. Other branches may still settle the query.",
+      code: "dog? → animal? → dog?\nQueryResult::Unknown(UnknownReason::CycleCut)" },
+    { label: "A limit interrupts search", title: "RESOURCE_EXCEEDED · The search needs another hop.",
+      body: "Imagine a depth budget that lets the eating rule reach the animal question, then stops before the dog question. This attempt ran out of depth while a candidate rule was still available.",
+      code: "eats? → animal? → [depth limit]\nQueryResult::ResourceExceeded(ResourceKind::Depth)" }
+  ],
+  17: [
+    { label: "Find candidate rules", title: "Sort rules when they are registered.",
+      body: "For an eating goal, search borrows the already sorted list of rules that can conclude the eating relation. It can skip unrelated rule lists.",
+      code: "matching_rules_typed(fact, &inner.universal_rules)" },
+    { label: "Look for an answer", title: "Probe without building a trace.",
+      body: "A shallow attempt may run out of depth. While probing, the engine can try a deeper search without allocating a proof step for each intermediate attempt.",
+      code: "NoOpSink\nconst RECORDING: bool = false;" },
+    { label: "Record the explanation", title: "Keep the evidence at the resolving depth.",
+      body: "When a caller requests a proof, the recording path stores the successful steps. Repeated evidence can point back to an earlier step.",
+      code: "RecordingSink\nProofRule::ProofRef { fact }" }
+  ],
+  18: [
+    { label: "Browser playground", title: "The user’s browser evaluates the query.",
+      body: "The page loads a WebAssembly module. The playground admits the statements to a Rust session in the tab, runs the query there, and renders its proof.",
+      code: "nibli-ui → CoreSession\nsession.query_text_with_proof(query_text)" },
+    { label: "Native application", title: "A Rust application calls the engine directly.",
+      body: "After loading the same premises, the application asks its in-process engine for the verdict, printable explanation, and proof JSON.",
+      code: 'let (verdict, text, json) =\n    engine.query_text_with_proof("eats(Adam).")?;' },
+    { label: "WASI component", title: "A host calls the WebAssembly component.",
+      body: "The host loads the three premises into a component session. The query crosses the typed component interface, and the engine inside the component produces the verdict and trace.",
+      code: "nibli-host (Wasmtime) → nibli-pipeline\nquery-text-with-proof → verdict and proof trace" }
+  ]
+};
 
-function initS12() {
-  const rows = document.getElementById("s12-rows");
-  const det = document.getElementById("s12-detail");
-  function sel(i) {
-    rows.innerHTML = "";
-    S12_ROWS.forEach((r, idx) => {
-      const d = document.createElement("div");
-      d.className = "row-line" + (idx === i ? " selected" : "");
-      d.style.gridTemplateColumns = "28px 1fr";
-      d.innerHTML = `
-        <div class="mono coral" style="font-size:clamp(18px,1.8vw,26px);font-weight:700;">${r.num}</div>
-        <div>
-          <div style="font-weight:700;font-size:clamp(13px,1.2vw,17px);">${esc(r.title)}</div>
-          <div class="mono" style="font-size:clamp(11px,1vw,14px);color:var(--lav);margin-top:2px;">${esc(r.call)}</div>
-          <div class="sub-hint">${esc(r.sub)}</div>
-        </div>`;
-      d.onclick = () => sel(idx);
-      rows.appendChild(d);
-    });
-    const r = S12_ROWS[i];
-    det.innerHTML = `
-      <div class="mono coral" style="font-size:11px;margin-bottom:4px;">STEP ${r.num} · nibli-ui &amp; nibli-session</div>
-      <div style="font-weight:700;font-size:clamp(14px,1.25vw,17px);margin-bottom:6px;">${esc(r.call)}</div>
-      <div style="color:var(--muted);margin-bottom:8px;">${fmt(r.desc)}</div>
-      <pre class="code">${esc(r.code)}</pre>`;
-  }
-  sel(0);
+for (const [slide, entries] of Object.entries(lessons)) {
+  const detail = document.getElementById(`s${slide}-detail`);
+  choiceButtons(document.getElementById(`s${slide}-choices`), entries.map(e => e.label), index => {
+    const entry = entries[index];
+    detail.innerHTML = `<h2>${esc(entry.title)}</h2><p>${esc(entry.body)}</p><pre class="code">${esc(entry.code)}</pre>`;
+  }, "lesson-choice");
+}
+
+const reveal = document.getElementById("reveal-inference");
+reveal.onclick = () => {
+  const next = document.querySelector("#inferences li[hidden]");
+  if (next) next.hidden = false;
+  else resetInferences();
+  if (next) reveal.textContent = document.querySelector("#inferences li[hidden]") ? "Reveal the second inference" : "Start again";
+};
+function resetInferences() {
+  document.querySelectorAll("#inferences li:not(:first-child)").forEach(li => li.hidden = true);
+  reveal.textContent = "Reveal the first inference";
 }
 
 // ─── Slide 13: LogicBuffer ─────────────────────────────────────────────────
@@ -1184,420 +1129,112 @@ function initS13() {
   select(root);
 }
 
-// ─── Slide 14: Backward Chaining ───────────────────────────────────────────
-const S14_STEPS = [
-  {
-    chip: "1. Lookup",
-    title: "Find a candidate",
-    sub: "Look under the eats predicate.",
-    call: "matching_rules_typed(match_fact,\n  &inner.universal_rules)",
-    focus: "eats",
-    desc: "Hashes `match_fact.relation()` (\"eats\") into `inner.universal_rules` and borrows the pre-sorted slice `&[Arc<UniversalRuleRecord>]` with zero allocation. Returns `[Rule #1/0: eats(every animal).]`. ",
-    code: `// Goal: eats(sk_3(adam)) at depth = 0\n// Bucket hit: universal_rules["eats"] -> [KB #1/0]`
-  },
-  {
-    chip: "2. Unify",
-    title: "Bind the arguments",
-    sub: "The individual must match Adam.",
-    call: "unify_facts_with_witness_congruence(\n  typed_concl, match_fact, inner)",
-    focus: "animal",
-    desc: "Bidirectional pattern matching between conclusion template `eats(sk_3(x__v0))` and concrete goal `eats(sk_3(adam))`. Solves `PatternVar(\"x__v0\") => Constant(\"adam\")`. Also resolves unbound condition event var `ev__0 => sk_1(adam)` lazily via `search_event_bindings`.",
-    code: `template: eats(sk_3(x__v0))\nconcrete: eats(sk_3(adam))\nbindings: { "x__v0" => adam, "ev__0" => sk_1(adam) }`
-  },
-  {
-    chip: "3. Recurse",
-    title: "Prove the conditions",
-    sub: "Apply the binding to each subgoal.",
-    call: "let cs = substitute_fact(ct, &bindings);\ncheck_predicate_in_kb_typed(\n  &cs, inner, depth + 1, visited)",
-    focus: "dog",
-    desc: "Substitutes bindings into all 3 condition templates (`animal`, `animal_x1`, `animal_x2`) and recurses at `depth + 1`. Rule #0 (`animal(every dog).`) repeats the exact same 3 calls, reducing `animal(Adam)` to `dog(Adam)` at depth 2.",
-    code: `depth 1: check_predicate_in_kb_typed(animal(sk_1(adam)))\n  -> Rule #0/0 binds ev__0 => sk_4\ndepth 2: check_predicate_in_kb_typed(dog(sk_4)) -> TRUE (stored!)`
-  }
+// Steps from the native engine for the three statements on slide 6.
+const proofSteps = [
+  {"kind": "Asserted", "fact": "dog(sk_4)", "children": [], "source": "Source #2"},
+  {"kind": "Asserted", "fact": "dog_x1(sk_4, adam)", "children": [], "source": "Source #2"},
+  {"kind": "Asserted", "fact": "dog_x2(sk_4, _)", "children": [], "source": "Source #2"},
+  {"kind": "Derived", "fact": "animal(sk_1(adam))", "children": [0, 1, 2], "source": "Source #0, rule 0"},
+  {"kind": "ProofRef", "fact": "dog(sk_4)", "children": [0]},
+  {"kind": "ProofRef", "fact": "dog_x1(sk_4, adam)", "children": [1]},
+  {"kind": "ProofRef", "fact": "dog_x2(sk_4, _)", "children": [2]},
+  {"kind": "Derived", "fact": "animal_x1(sk_1(adam), adam)", "children": [4, 5, 6], "source": "Source #0, rule 0"},
+  {"kind": "ProofRef", "fact": "dog(sk_4)", "children": [0]},
+  {"kind": "ProofRef", "fact": "dog_x1(sk_4, adam)", "children": [1]},
+  {"kind": "ProofRef", "fact": "dog_x2(sk_4, _)", "children": [2]},
+  {"kind": "Derived", "fact": "animal_x2(sk_1(adam), _)", "children": [8, 9, 10], "source": "Source #0, rule 0"},
+  {"kind": "Derived", "fact": "eats(sk_3(adam))", "children": [3, 7, 11], "source": "Source #1, rule 0"},
+  {"kind": "ProofRef", "fact": "animal(sk_1(adam))", "children": [3]},
+  {"kind": "ProofRef", "fact": "animal_x1(sk_1(adam), adam)", "children": [7]},
+  {"kind": "ProofRef", "fact": "animal_x2(sk_1(adam), _)", "children": [11]},
+  {"kind": "Derived", "fact": "eats_x1(sk_3(adam), adam)", "children": [13, 14, 15], "source": "Source #1, rule 0"},
+  {"kind": "Conjunction", "fact": "Query row 2 · And(0, 1)", "children": [12, 16]},
+  {"kind": "ProofRef", "fact": "animal(sk_1(adam))", "children": [3]},
+  {"kind": "ProofRef", "fact": "animal_x1(sk_1(adam), adam)", "children": [7]},
+  {"kind": "ProofRef", "fact": "animal_x2(sk_1(adam), _)", "children": [11]},
+  {"kind": "Derived", "fact": "eats_x2(sk_3(adam), _)", "children": [18, 19, 20], "source": "Source #1, rule 0"},
+  {"kind": "Conjunction", "fact": "Query row 4 · And(2, 3)", "children": [17, 21]},
+  {"kind": "ExistsWitness", "fact": "Query row 5 · _ev0 = sk_3(adam)", "children": [22]}
 ];
 
-function initS14() {
-  const btns = document.getElementById("s14-btns");
-  const rows = document.getElementById("s14-rows");
-  const det = document.getElementById("s14-detail");
-  function sel(i) {
-    btns.innerHTML = "";
-    rows.innerHTML = "";
-    S14_STEPS.forEach((s, idx) => {
-      const b = document.createElement("button");
-      b.className = "chip" + (idx === i ? " active" : "");
-      b.textContent = s.chip;
-      b.onclick = () => sel(idx);
-      btns.appendChild(b);
-
-      const d = document.createElement("div");
-      d.className = "row-line" + (idx === i ? " selected" : "");
-      d.style.gridTemplateColumns = "1fr";
-      d.innerHTML = `
-        <div>
-          <div style="font-weight:700;font-size:clamp(13px,1.2vw,16px);">${esc(s.title)} <span class="muted" style="font-weight:400;">— ${esc(s.sub)}</span></div>
-          <div class="mono lav" style="font-size:clamp(10.5px,0.95vw,13px);margin-top:3px;white-space:pre-wrap;">${esc(s.call)}</div>
-        </div>`;
-      d.onclick = () => sel(idx);
-      rows.appendChild(d);
-    });
-    const s = S14_STEPS[i];
-    ["eats","animal","dog"].forEach(k => {
-      const el = document.getElementById("g-" + k);
-      el.style.textDecoration = (s.focus === k) ? "underline" : "none";
-      el.style.color = (s.focus === k) ? "var(--mint)" : "var(--coral)";
-    });
-    det.innerHTML = `
-      <div class="mono coral" style="font-size:11px;margin-bottom:4px;">PROCESS_PHASE · nibli-reason/src/reasoning.rs:3335</div>
-      <div style="font-weight:700;font-size:clamp(14px,1.25vw,17px);margin-bottom:6px;">${esc(s.title)}</div>
-      <div style="color:var(--muted);margin-bottom:8px;">${fmt(s.desc)}</div>
-      <pre class="code">${esc(s.code)}</pre>`;
-  }
-  sel(0);
-}
-
-// ─── Slide 15: 24-Step ProofTrace ──────────────────────────────────────────
-const S15_STEPS = [
-  { id:0,  k:"Asserted",      f:"dog(sk_4)",                   c:"KB #2",   ch:[],          n:"Given dog event from Assertion #2." },
-  { id:1,  k:"Asserted",      f:"dog_x1(sk_4, adam)",          c:"KB #2",   ch:[],          n:"Given place 1 (dog = adam) from Assertion #2." },
-  { id:2,  k:"Asserted",      f:"dog_x2(sk_4, _)",             c:"KB #2",   ch:[],          n:"Given place 2 (open breed) from Assertion #2." },
-  { id:3,  k:"Derived",       f:"animal(sk_1(adam))",          c:"KB #0/0", ch:[0,1,2],     n:"Rule #0 derives the animal event from dog steps [0, 1, 2]." },
-  { id:4,  k:"ProofRef",      f:"dog(sk_4) → step[0]",         c:"memo",    ch:[0],         n:"RecordingSink memo hit reusing step[0]." },
-  { id:5,  k:"ProofRef",      f:"dog_x1 → step[1]",            c:"memo",    ch:[1],         n:"Memo hit reusing step[1]." },
-  { id:6,  k:"ProofRef",      f:"dog_x2 → step[2]",            c:"memo",    ch:[2],         n:"Memo hit reusing step[2]." },
-  { id:7,  k:"Derived",       f:"animal_x1(sk_1(adam), adam)", c:"KB #0/0", ch:[4,5,6],     n:"Rule #0 derives animal place 1 (= adam)." },
-  { id:8,  k:"ProofRef",      f:"dog(sk_4) → step[0]",         c:"memo",    ch:[0],         n:"Memo hit reusing step[0]." },
-  { id:9,  k:"ProofRef",      f:"dog_x1 → step[1]",            c:"memo",    ch:[1],         n:"Memo hit reusing step[1]." },
-  { id:10, k:"ProofRef",      f:"dog_x2 → step[2]",            c:"memo",    ch:[2],         n:"Memo hit reusing step[2]." },
-  { id:11, k:"Derived",       f:"animal_x2(sk_1(adam), _)",    c:"KB #0/0", ch:[8,9,10],    n:"Rule #0 derives animal place 2 (species open)." },
-  { id:12, k:"Derived",       f:"eats(sk_3(adam))",            c:"KB #1/0", ch:[3,7,11],    n:"Rule #1 takes animal event + its 2 places [3, 7, 11] and derives eating event sk_3(adam)." },
-  { id:13, k:"ProofRef",      f:"animal → step[3]",            c:"memo",    ch:[3],         n:"Memo hit reusing step[3]." },
-  { id:14, k:"ProofRef",      f:"animal_x1 → step[7]",         c:"memo",    ch:[7],         n:"Memo hit reusing step[7]." },
-  { id:15, k:"ProofRef",      f:"animal_x2 → step[11]",        c:"memo",    ch:[11],        n:"Memo hit reusing step[11]." },
-  { id:16, k:"Derived",       f:"eats_x1(sk_3(adam), adam)",   c:"KB #1/0", ch:[13,14,15],  n:"Rule #1 derives place 1 of eating: eater = adam." },
-  { id:17, k:"Conjunction",   f:"And(node[0], node[1])",       c:"query",   ch:[12,16],     n:"Combines eats + eats_x1 (LogicBuffer node[2])." },
-  { id:18, k:"ProofRef",      f:"animal → step[3]",            c:"memo",    ch:[3],         n:"Memo hit reusing step[3]." },
-  { id:19, k:"ProofRef",      f:"animal_x1 → step[7]",         c:"memo",    ch:[7],         n:"Memo hit reusing step[7]." },
-  { id:20, k:"ProofRef",      f:"animal_x2 → step[11]",        c:"memo",    ch:[11],        n:"Memo hit reusing step[11]." },
-  { id:21, k:"Derived",       f:"eats_x2(sk_3(adam), _)",      c:"KB #1/0", ch:[18,19,20],  n:"Rule #1 derives place 2 of eating: food unspecified." },
-  { id:22, k:"Conjunction",   f:"And(node[2], node[3])",       c:"query",   ch:[17,21],     n:"Combines all 3 eating atoms (LogicBuffer node[4])." },
-  { id:23, k:"ExistsWitness", f:"witness _ev0 = sk_3(adam)",   c:"ROOT",    ch:[22],        n:"Root step (`root = 23`): closes Exists(_ev0, 4) with witness sk_3(adam)." }
-];
-
-function initS15() {
+function initProofExplorer() {
   const strip = document.getElementById("s15-strip");
-  const det = document.getElementById("s15-detail");
-  const cards = document.querySelectorAll("#slide-15 .kb-card, .kb-card");
-
-  function sel(i) {
-    const cur = S15_STEPS[i];
-    const parents = S15_STEPS.filter(s => s.ch.includes(i)).map(s => s.id);
-    strip.innerHTML = "";
-    S15_STEPS.forEach((s, idx) => {
-      const b = document.createElement("button");
-      let cls = "sdot";
-      if (idx === i) cls += " selected";
-      else if (cur.ch.includes(idx)) cls += " child-hl";
-      else if (parents.includes(idx)) cls += " parent-hl";
-      b.className = cls;
-      b.textContent = idx;
-      b.title = `step[${idx}] ${s.k}: ${s.f}`;
-      b.onclick = () => sel(idx);
-      strip.appendChild(b);
+  const detail = document.getElementById("s15-detail");
+  const cards = [...document.querySelectorAll("#proof-sources button")];
+  const buttons = proofSteps.map((step, index) => {
+    const button = document.createElement("button");
+    button.className = "sdot";
+    button.textContent = index;
+    button.setAttribute("aria-label", `Proof step ${index}, ${step.kind}`);
+    button.onclick = () => select(index);
+    strip.append(button);
+    return button;
+  });
+  function select(index) {
+    const step = proofSteps[index];
+    const consumers = proofSteps.flatMap((s, i) => s.children.includes(index) ? [i] : []);
+    buttons.forEach((button, i) => {
+      button.setAttribute("aria-pressed", String(index === i));
+      button.classList.toggle("child-hl", step.children.includes(i));
+      button.classList.toggle("parent-hl", consumers.includes(i));
     });
-    document.getElementById("card-2").classList.toggle("active", i <= 2);
-    document.getElementById("card-0").classList.toggle("active", i >= 3 && i <= 11);
-    document.getElementById("card-1").classList.toggle("active", i >= 12);
-
-    det.innerHTML = `
-      <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;font-family:var(--mono);font-size:12px;">
-        <span><strong class="coral">step[${cur.id}]</strong> · <strong>${esc(cur.k)}</strong> · <span class="mint">${esc(cur.f)}</span></span>
-        <span class="lav">source: ${esc(cur.c)}</span>
-      </div>
-      <div style="color:var(--muted);margin-top:4px;font-size:clamp(11px,0.98vw,13.5px);">
-        ${esc(cur.n)} &nbsp;|&nbsp;
-        <span class="mint">children: [${cur.ch.join(", ")}]</span> &nbsp;·&nbsp;
-        <span class="lav">cited by: [${parents.join(", ")}]</span>
-      </div>`;
+    cards.forEach(button => button.classList.toggle("active", proofSteps[Number(button.dataset.jump)].source === step.source));
+    const description = {
+      Asserted: "The fact comes directly from a supplied statement.",
+      Derived: "A rule applied to the earlier evidence produces this fact.",
+      ProofRef: "This step reuses evidence already recorded in the trace.",
+      Conjunction: "Both parts of the query hold for the same event.",
+      ExistsWitness: "This event satisfies the whole query. It is the witness for Adam eating."
+    };
+    detail.innerHTML = `<h2>Proof step ${index} · ${esc(step.kind)}</h2>
+      <p>${description[step.kind]} ${step.source ? esc(step.source) + "." : ""}</p>
+      <code>${esc(step.fact)}</code>
+      <p class="dependencies">Uses earlier steps: ${step.children.join(", ") || "none"} · Used by later steps: ${consumers.join(", ") || "none"}</p>`;
   }
-  cards.forEach(c => c.onclick = () => sel(Number(c.dataset.jump)));
-  sel(12);
+  cards.forEach(button => button.onclick = () => select(Number(button.dataset.jump)));
+  select(0);
 }
 
-// ─── Slide 16: Four Verdicts ───────────────────────────────────────────────
-const S16_CASES = [
-  {
-    key: "bird", label: "? bird(Adam). (No witness)",
-    leftTitle: "Search for a bird event",
-    leftPoints: [
-      "The fact store holds only the dog event (sk_4).",
-      "The universal_rules[\"bird\"] bucket is empty.",
-      "The existential search ends with no candidate witness."
-    ],
-    rightTitle: "Recorded trace (Closed-World FALSE)",
-    code: `QueryResult::False\n\nProofTrace {\n  steps: [ProofStep {\n    rule: ProofRule::ExistsFailed,\n    holds: false,\n    children: [],\n  }],\n  root: 0,\n  cwa_false: true,\n}`
-  },
-  {
-    key: "depth", label: "? eats(Adam). at depth = 1",
-    leftTitle: "Search hits max_chain_depth = 1",
-    leftPoints: [
-      "eats → animal uses 1 hop; animal → dog needs a 2nd hop.",
-      "any_rule_conclusion_unifies(animal, inner) is true.",
-      "Engine refuses to lie with False; reports ResourceExceeded(Depth)."
-    ],
-    rightTitle: "Budget cutoff (triggers iterative deepening)",
-    code: `QueryResult::ResourceExceeded(ResourceKind::Depth)\n\n// reasoning.rs:3505\nif depth >= inner.max_chain_depth {\n  if !any_rule_conclusion_unifies(fact, inner) {\n    return (QueryResult::False, None);\n  }\n  return (QueryResult::ResourceExceeded(Depth), None);\n}`
-  },
-  {
-    key: "cycle", label: "Rule cycle (dog ↔ animal)",
-    leftTitle: "Active goal revisited on visited stack",
-    leftPoints: [
-      "visited.insert(cycle_key(fact)) returns false.",
-      "cycle_cut_epoch increments so path-dependent cuts aren't cached.",
-      "Callers can distinguish cycle cut from completed FALSE."
-    ],
-    rightTitle: "Cycle cut (UNKNOWN)",
-    code: `QueryResult::Unknown(UnknownReason::CycleCut)\n\n// reasoning.rs:3524\nif !visited.insert(cycle_key(fact)) {\n  inner.cycle_cut_epoch.set(epoch + 1);\n  return (QueryResult::Unknown(CycleCut), None);\n}`
-  },
-  {
-    key: "eats", label: "? eats(Adam). at depth = 2",
-    leftTitle: "Complete monotonic derivation",
-    leftPoints: [
-      "Depth 2 reaches stored dog(sk_4) from Assertion #2.",
-      "No negation-as-failure or closed-world gap was relied on.",
-      "Adding new facts can never invalidate this proof."
-    ],
-    rightTitle: "Monotonic TRUE (24 steps)",
-    code: `QueryResult::True\n\nProofTrace {\n  steps: [ /* 24 steps: 0..=23 */ ],\n  root: 23,\n  naf_dependent: false,\n  cwa_false: false,\n}`
-  }
-];
-
-function initS16() {
-  const btns = document.getElementById("s16-btns");
-  const left = document.getElementById("s16-left");
-  const right = document.getElementById("s16-right");
-  function sel(i) {
-    btns.innerHTML = "";
-    S16_CASES.forEach((c, idx) => {
-      const b = document.createElement("button");
-      b.className = "chip" + (idx === i ? " active" : "");
-      b.textContent = c.label;
-      b.onclick = () => sel(idx);
-      btns.appendChild(b);
-    });
-    const c = S16_CASES[i];
-    left.innerHTML = `
-      <div class="mono coral" style="font-size:11px;margin-bottom:6px;">WHAT HAPPENS IN RUST</div>
-      <div style="font-weight:700;font-size:clamp(14px,1.3vw,18px);margin-bottom:10px;">${esc(c.leftTitle)}</div>
-      <ul style="margin:0;padding-left:18px;color:var(--muted);display:grid;gap:7px;">
-        ${c.leftPoints.map(p => `<li>${esc(p)}</li>`).join("")}
-      </ul>`;
-    right.innerHTML = `
-      <div class="mono mint" style="font-size:11px;margin-bottom:6px;">${esc(c.rightTitle)}</div>
-      <pre class="code">${esc(c.code)}</pre>`;
-  }
-  sel(0);
-}
-
-// ─── Slide 17: Rust Performance ────────────────────────────────────────────
-const S17_ROWS = [
-  {
-    left: "Borrow the rule bucket",
-    sym: "matching_rules_typed",
-    col: "lav",
-    sub: "Writes sort the rules. Search borrows the slice.",
-    desc: "sort_rule_bucket runs once when a rule is registered or its priority changes. On the backward-chaining hot path, matching_rules_typed returns &[Arc<UniversalRuleRecord>] directly — zero clones, zero per-visit sorting.",
-    code: `pub(super) fn matching_rules_typed<'a>(\n    fact: &StoredFact,\n    universal_rules: &'a HashMap<String, Vec<Arc<UniversalRuleRecord>>>,\n) -> &'a [Arc<UniversalRuleRecord>] {\n    universal_rules.get(fact.relation()).map(Vec::as_slice).unwrap_or(&[])\n}`
-  },
-  {
-    left: "Probe the verdict",
-    sym: "NoOpSink",
-    col: "mint",
-    sub: "Try successive depth limits with proof recording off.",
-    desc: "Phase 1 runs iterative deepening (depth 1, 2, ...) with zero-sized NoOpSink. Because const RECORDING: bool = false is known at compile time, LLVM dead-code-eliminates all recording branches and ProofStep allocations.",
-    code: `struct NoOpSink;\nimpl TraceSink for NoOpSink {\n    const RECORDING: bool = false;\n    #[inline(always)] fn push(&mut self, _: ProofStep) -> u32 { 0 }\n}`
-  },
-  {
-    left: "Build the proof once",
-    sym: "RecordingSink",
-    col: "mint",
-    sub: "Record the steps once at the resolving depth.",
-    desc: "Once Phase 1 resolves at depth 2 (warming pred_cache along the way), Phase 2 invokes try_backward_chain_core<RecordingSink> once at depth 2, allocating the 24-step trace with memoized ProofRef back-references.",
-    code: `struct RecordingSink<'a> {\n    steps: &'a mut Vec<ProofStep>,\n    memo: &'a mut HashMap<StoredFact, u32>,\n}\nimpl TraceSink for RecordingSink<'_> { const RECORDING: bool = true; ... }`
-  }
-];
-
-function initS17() {
-  const rows = document.getElementById("s17-rows");
-  const det = document.getElementById("s17-detail");
-  function sel(i) {
-    rows.innerHTML = "";
-    S17_ROWS.forEach((r, idx) => {
-      const d = document.createElement("div");
-      d.className = "row-line" + (idx === i ? " selected" : "");
-      d.style.gridTemplateColumns = "1fr";
-      d.innerHTML = `
-        <div>
-          <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;">
-            <strong style="font-size:clamp(13px,1.2vw,16px);">${esc(r.left)}</strong>
-            <span class="mono ${r.col}" style="font-size:clamp(11px,1vw,14px);">${esc(r.sym)}</span>
-          </div>
-          <div class="sub-hint">${esc(r.sub)}</div>
-        </div>`;
-      d.onclick = () => sel(idx);
-      rows.appendChild(d);
-    });
-    const r = S17_ROWS[i];
-    det.innerHTML = `
-      <div class="mono coral" style="font-size:11px;margin-bottom:4px;">nibli-reason/src/reasoning.rs &amp; lib.rs</div>
-      <div style="font-weight:700;font-size:clamp(14px,1.25vw,17px);margin-bottom:6px;">${esc(r.left)} · <code>${esc(r.sym)}</code></div>
-      <div style="color:var(--muted);margin-bottom:8px;">${fmt(r.desc)}</div>
-      <pre class="code">${esc(r.code)}</pre>`;
-  }
-  sel(1);
-}
-
-// ─── Slide 18: Portability Targets ─────────────────────────────────────────
-const S18_TARGETS = [
-  {
-    label: "Browser Wasm (Dioxus)",
-    leftTitle: "Static host → Browser tab (UI thread)",
-    leftBody: "dx build --release in nibli-ui emits a JS loader + WebAssembly module (wasm32-unknown-unknown). Dioxus mounts the playground, and the parser, semantic compiler, CoreSession, and proof renderer all run locally in the tab.",
-    code: `nibli-ui (Dioxus WebAssembly)\n  -> nibli_session::CoreSession::new()\n  -> session.assert_text(line)\n  -> session.query_text_with_proof(query_text)\n  -> nibli_render::collapse_proof(&trace)`
-  },
-  {
-    label: "Native Rust",
-    leftTitle: "In-process library (nibli-engine / Axum)",
-    leftBody: "Zero serialization boundary. Used directly by Axum middleware (nibli-auth), CLI tools, and exhaustive Lean-checked verdict tests. Pure Rust means zero C/C++ FFI solver toolchain.",
-    code: `let engine = NibliEngine::new();\nlet (res, text, json) = engine.query_text_with_proof("eats(Adam).")?;\n// 24 steps, root = 23, cwa_false = false`
-  },
-  {
-    label: "WASI Preview 2 (Wasmtime)",
-    leftTitle: "Sandboxed WIT component + Fuel metering",
-    leftBody: "nibli-pipeline compiles the full engine to a single WASI Preview 2 component (wit/world.wit). Wasmtime hosts execute untrusted policy bundles in isolation with explicit fuel budgets.",
-    code: `nibli-host (Wasmtime 49)\n  -> flat LogicBuffer & ProofTrace over WIT\n  -> [Query] TRUE (24 identical steps)\n  -> [Query] FALSE (cwa_false = true)`
-  }
-];
-
-function initS18() {
-  const btns = document.getElementById("s18-btns");
-  const left = document.getElementById("s18-left");
-  const right = document.getElementById("s18-right");
-  function sel(i) {
-    btns.innerHTML = "";
-    S18_TARGETS.forEach((t, idx) => {
-      const b = document.createElement("button");
-      b.className = "chip" + (idx === i ? " active" : "");
-      b.textContent = t.label;
-      b.onclick = () => sel(idx);
-      btns.appendChild(b);
-    });
-    const t = S18_TARGETS[i];
-    left.innerHTML = `
-      <div class="mono coral" style="font-size:11px;margin-bottom:6px;">EXECUTION MODEL</div>
-      <div style="font-weight:700;font-size:clamp(14px,1.3vw,18px);margin-bottom:8px;">${esc(t.leftTitle)}</div>
-      <div style="color:var(--muted);">${esc(t.leftBody)}</div>`;
-    right.innerHTML = `
-      <div class="mono mint" style="font-size:11px;margin-bottom:6px;">CALL PIPELINE</div>
-      <pre class="code">${esc(t.code)}</pre>`;
-  }
-  sel(0);
-}
-
-// ─── Slide 20: Axum Live Simulator ─────────────────────────────────────────
-const S20_AGENTS = {
-  Alice: {
-    ctx: 'owns(Alice, Doc1).',
-    PUT: { ok: true,  fields: ["title","body"],           why: 'Owner rule matches owns(Alice, Doc1) → authorized(Alice, "update", Doc1).' },
-    GET: { ok: true,  fields: ["title","body"],           why: 'Owner rule proves read permission; explain API returns the proof JSON.' }
-  },
-  Bob: {
-    ctx: '(empty request context)',
-    PUT: { ok: false, fields: [],                         why: 'No ownership or grant fact for Bob → closed-world FALSE → HTTP 403.' },
-    GET: { ok: false, fields: [],                         why: 'No read grant for Bob → ExistsFailed (cwa_false = true) → HTTP 403.' }
-  },
-  Carol: {
-    ctx: 'has_role(Carol, "admin").\nresource(Doc1).',
-    PUT: { ok: true,  fields: ["title","body"],           why: 'Admin rule matches has_role(Carol, "admin") ∧ resource(Doc1).' },
-    GET: { ok: true,  fields: ["title","body","secret"],  why: 'Admin role unlocks all fields including "secret", with full proof trace.' }
-  },
-  Dave: {
-    ctx: 'in_tenant(Dave, "acme").\nresource_tenant(Doc1, "acme").',
-    PUT: { ok: false, fields: [],                         why: 'Tenant rule grants read only, not update → HTTP 403.' },
-    GET: { ok: true,  fields: ["title","body"],           why: 'Tenant rule matches shared "acme" tenant for read.' }
-  }
+// Worked responses from examples/auth-axum with its built-in demo policy.
+const requests = {
+  Alice: { facts: "owns(Alice, Doc1).", read: true, update: true, why: "The owner rule grants Alice both read and update access to Doc1." },
+  Bob:   { facts: "(No request facts)", read: false, update: false, why: "The policy has no evidence that would grant Bob either action." },
+  Carol: { facts: 'has_role(Carol, "admin").\nresource(Doc1).', read: true, update: true, why: "Carol is an admin and Doc1 is a declared resource. Together those facts grant both actions." },
+  Dave:  { facts: 'in_tenant(Dave, "acme").\nresource_tenant(Doc1, "acme").', read: true, update: false, why: "The shared tenant grants Dave read access. An update would need an additional grant." }
 };
-
-function initS20() {
-  let agent = "Alice";
-  let method = "PUT";
-  const aEl = document.getElementById("s20-agents");
-  const mEl = document.getElementById("s20-methods");
-  const callEl = document.getElementById("s20-call");
-  const left = document.getElementById("s20-left");
-  const right = document.getElementById("s20-right");
-
+function initRequests() {
+  const callers = Object.keys(requests);
+  let caller = callers[0];
+  let read = false;
   function render() {
-    aEl.innerHTML = `<span class="mono muted" style="font-size:11px;">X-Agent:</span>`;
-    Object.keys(S20_AGENTS).forEach(a => {
-      const b = document.createElement("button");
-      b.className = "chip" + (a === agent ? " active" : "");
-      b.textContent = a;
-      b.onclick = () => { agent = a; render(); };
-      aEl.appendChild(b);
-    });
-    mEl.innerHTML = "";
-    [["PUT", "PUT /docs/Doc1"], ["GET", "GET /docs/Doc1?explain=true"]].forEach(([m, lbl]) => {
-      const b = document.createElement("button");
-      b.className = "chip" + (m === method ? " active" : "");
-      b.textContent = lbl;
-      b.onclick = () => { method = m; render(); };
-      mEl.appendChild(b);
-    });
-
-    const info = S20_AGENTS[agent];
-    const res = info[method];
-    callEl.textContent = method === "PUT"
-      ? `let d = require("${agent}", "update", "Doc1", &ctx)?;  // calls tls::can (NoOpSink)`
-      : `let ex = tls::explain("${agent}", "read", "Doc1", &ctx)?;  // returns Decision + proof_json`;
-
-    left.innerHTML = `
-      <div class="mono coral" style="font-size:11px;margin-bottom:5px;">EPHEMERAL CONTEXT (with_context)</div>
-      <div class="mono" style="margin-bottom:8px;font-size:clamp(11px,1vw,13.5px);">${esc(info.ctx.replace(/\n/g, "  "))}</div>
-      <div style="color:var(--muted);">${esc(res.why)}</div>`;
-
-    const statusHtml = res.ok
-      ? `<span class="mint" style="font-weight:700;">HTTP 200 OK</span>`
-      : `<span class="red" style="font-weight:700;">HTTP 403 FORBIDDEN</span>`;
-    const json = res.ok
-      ? JSON.stringify({ name: "Doc1", fields: res.fields, verdict: "True" }, null, 2)
-      : JSON.stringify({ allowed: false, verdict: "FALSE", reason: "FALSE" }, null, 2);
-
-    right.innerHTML = `
-      <div style="display:flex;justify-content:space-between;align-items:center;font-family:var(--mono);font-size:11.5px;margin-bottom:4px;">
-        <span class="muted">HTTP RESPONSE</span>${statusHtml}
-      </div>
-      <pre class="code">${esc(json)}</pre>`;
+    const request = requests[caller];
+    const allowed = read ? request.read : request.update;
+    const fields = read ? ["title", "body", "secret"] : ["title", "body"];
+    const response = allowed
+      ? { name: "Doc1", fields, verdict: "True", reason: "TRUE" }
+      : { allowed: false, verdict: "FALSE", reason: "FALSE" };
+    const call = read ? 'tls::explain(agent, "read", object, &ctx)' : 'require(agent, "update", object, &ctx)';
+    document.getElementById("s20-left").innerHTML = `<h2>${esc(caller)}’s request</h2>
+      <pre class="code">${esc(request.facts)}</pre><p>${esc(request.why)}</p><code>${esc(call)}</code>`;
+    document.getElementById("s20-right").innerHTML = `<h2>HTTP ${allowed ? "200 OK" : "403 Forbidden"}</h2>
+      <pre class="code">${esc(JSON.stringify(response, null, 2))}</pre>`;
   }
-  render();
+  choiceButtons(document.getElementById("s20-agents"), callers, index => { caller = callers[index]; render(); });
+  choiceButtons(document.getElementById("s20-methods"), ["PUT /docs/Doc1", "GET /docs/Doc1?explain=true"], index => { read = index === 1; render(); });
 }
 
-// Init all interactive widgets + deep-link hash
-initS11();
-initS12();
-initS14();
-initS15();
-initS16();
-initS17();
-initS18();
-initS20();
+initProofExplorer();
+initRequests();
 
-const hashMatch = location.hash.match(/^#slide-(.+)$/);
-if (hashMatch) {
-  const idx = slides.findIndex(s => s.dataset.num === hashMatch[1]);
-  go(idx >= 0 ? idx : 0);
-} else {
-  go(0);
+function openLinkedSlide() {
+  const hash = location.hash;
+  const legacyClosing = hash === "#slide-22–23" || hash.toLowerCase() === "#slide-22%e2%80%9323";
+  const number = legacyClosing ? "22" : hash.slice("#slide-".length);
+  const index = hash.startsWith("#slide-") ? slides.findIndex(s => s.dataset.num === number) : -1;
+  go(index < 0 ? 0 : index);
 }
+window.addEventListener("hashchange", openLinkedSlide);
+openLinkedSlide();
 </script>
 </body>
 </html>
