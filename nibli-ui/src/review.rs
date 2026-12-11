@@ -1,4 +1,4 @@
-//! Tab-local human review. Nothing here is persisted or grants engine evidence.
+//! Tab-local review of an English query and its KR translation.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Snapshot {
     revision: u64,
@@ -71,12 +71,11 @@ mod tests {
     }
 
     #[test]
-    fn kb_and_query_reviews_are_independent() {
-        let mut kb = ReviewState::default();
-        let query = ReviewState::default();
-        let snapshot = kb.snapshot("Rex is a dog", "dog(Rex).", "build", false);
-        kb.approve(snapshot.clone());
-        assert!(!query.is_approved(&snapshot));
+    fn query_review_is_tab_local() {
+        let mut query = ReviewState::default();
+        let snapshot = query.snapshot("Rex is a dog", "dog(Rex).", "build", false);
+        query.approve(snapshot.clone());
+        assert!(query.is_approved(&snapshot));
         assert!(
             !ReviewState::default().is_approved(&snapshot),
             "reload starts unapproved"

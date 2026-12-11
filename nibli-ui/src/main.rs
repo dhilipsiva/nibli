@@ -18,7 +18,7 @@ use nibli_protocol::{KbStatus, LineResult, ProofTrace};
 
 mod examples;
 mod review;
-use review::{ReviewState, Snapshot};
+use review::ReviewState;
 
 const ENGINE_BUILD: &str = env!("NIBLI_BUILD_ID");
 const REVIEW_PROFILE: bool = false;
@@ -648,7 +648,7 @@ fn trace_rows(attempts: &[nibli_formalize::agent::Attempt]) -> Vec<TraceRow> {
                         _ => String::new(),
                     };
                     format!(
-                        "Deterministic gates passed; {}{reason}. Draft awaiting human review.",
+                        "Deterministic checks passed. {}{reason}.",
                         a.verification.label()
                     )
                 }
@@ -836,37 +836,25 @@ fn result_modifier(result: &str) -> &'static str {
 }
 
 #[derive(Clone, Copy)]
-struct ReviewContext {
-    state: Signal<ReviewState>,
-    source: Signal<String>,
-    kb: Signal<String>,
+struct PlaygroundState {
+    // Source, KR, and example changes invalidate pending reads, even after an undo.
+    kb_revision: Signal<u64>,
     output: Signal<Vec<OutputEntry>>,
     proof_text: Signal<Option<String>>,
     proof_data: Signal<Option<ProofTrace>>,
     kb_status: Signal<Option<KbStatus>>,
 }
 
-impl ReviewContext {
-    fn snapshot(self) -> Snapshot {
-        self.state.read().snapshot(
-            &self.source.read(),
-            &self.kb.read(),
-            ENGINE_BUILD,
-            REVIEW_PROFILE,
-        )
-    }
+impl PlaygroundState {
     fn clear_results(mut self) {
         self.output.set(Vec::new());
         self.proof_text.set(None);
         self.proof_data.set(None);
         self.kb_status.set(None);
     }
-    fn invalidate(mut self) {
-        self.state.write().invalidate();
+    fn invalidate_kb(mut self) {
+        *self.kb_revision.write() += 1;
         self.clear_results();
-    }
-    fn approved(self) -> bool {
-        self.state.read().is_approved(&self.snapshot())
     }
 }
 
@@ -879,12 +867,9 @@ fn App() -> Element {
     let proof_data: Signal<Option<ProofTrace>> = use_signal(|| None);
     let kb_text: Signal<String> = use_signal(|| DEFAULT_KB.to_string());
     let kb_status: Signal<Option<KbStatus>> = use_signal(|| None);
-    let source_text = use_signal(|| DEFAULT_SOURCE.to_string());
-    let review_state = use_signal(ReviewState::default);
-    let review = use_context_provider(|| ReviewContext {
-        state: review_state,
-        source: source_text,
-        kb: kb_text,
+    let kb_revision = use_signal(|| 0);
+    let playground = use_context_provider(|| PlaygroundState {
+        kb_revision,
         output: output_log,
         proof_text,
         proof_data,
@@ -959,7 +944,7 @@ fn App() -> Element {
                     class: "nb-select app-header__examples",
                     title: "Load a preloaded example from the book, or Custom to write your own",
                     onchange: move |e| {
-                        review.invalidate();
+                        playground.invalidate_kb();
                         example.set(e.value().parse::<usize>().ok().filter(|i| *i < EXAMPLES.len()));
                     },
                     option { value: "custom", selected: example.read().is_none(), "Custom" }
@@ -1136,7 +1121,7 @@ fn QueryTabs(
     modal_open: Signal<bool>,
     example: Signal<Option<usize>>,
 ) -> Element {
-    let review = use_context::<ReviewContext>();
+    let playground = use_context::<PlaygroundState>();
     let mut query_review = use_signal(ReviewState::default);
     let mut query_text = use_signal(|| DEFAULT_QUERY.to_string());
     let mut query_source = use_signal(String::new);
@@ -1158,7 +1143,7 @@ fn QueryTabs(
     };
     let mut invalidate_query = move || {
         query_review.write().invalidate();
-        review.clear_results();
+        playground.clear_results();
     };
 
     // Live back-translation of the ACTIVE query — the typed Custom query, or the
@@ -1223,8 +1208,7 @@ fn QueryTabs(
         });
     };
 
-    // Resolve the active (KB, query) by mode, enforcing the same approval gate
-    // for both the button and Enter. Keep the reviewed query visible.
+    // The button and Enter both run against the current KR.
     let mut do_submit = move || {
         let ex = *example.read();
         let (kb, query) = match ex {
@@ -1238,20 +1222,15 @@ fn QueryTabs(
             ),
             None => (kb_text.read().clone(), query_text.read().clone()),
         };
-        if ex.is_none() {
-            if !review.approved() {
-                translate_error.set(Some("Review the KB back-translation and choose Use reviewed encoding before querying.".into()));
-                return;
-            }
-            if !query_source.read().trim().is_empty()
-                && !query_review.read().is_approved(&query_snapshot())
-            {
-                translate_error.set(Some(
-                    "Review the translated query and choose Use reviewed query before running it."
-                        .into(),
-                ));
-                return;
-            }
+        if ex.is_none()
+            && !query_source.read().trim().is_empty()
+            && !query_review.read().is_approved(&query_snapshot())
+        {
+            translate_error.set(Some(
+                "Review the translated query and choose Use reviewed query before running it."
+                    .into(),
+            ));
+            return;
         }
         translate_error.set(None);
         run_into_log(&kb, &query);
@@ -1290,12 +1269,12 @@ fn QueryTabs(
         };
         invalidate_query();
         let requested = query_snapshot();
-        let requested_kb = review.snapshot();
+        let requested_kb = *playground.kb_revision.peek();
         translating.set(true);
         translate_error.set(None);
         spawn(async move {
             let result = formalize_translate(&cfg.llm, &text).await;
-            if requested != query_snapshot() || requested_kb != review.snapshot() {
+            if requested != query_snapshot() || requested_kb != *playground.kb_revision.peek() {
                 translating.set(false);
                 translate_error.set(Some(
                     "Discarded a stale query formalization because the draft changed.".into(),
@@ -1418,7 +1397,7 @@ fn QueryTabs(
                                 }
                             }
                             div { class: "query-hint",
-                                "Provided example queries — run against the complete provided KB, without recording personal approval."
+                                "Select a preset query to run it against this example."
                             }
                         } else {
                             div { class: "query-bar",
@@ -1649,8 +1628,8 @@ fn SourceTabs(
     modal_open: Signal<bool>,
     example: Signal<Option<usize>>,
 ) -> Element {
-    let mut review = use_context::<ReviewContext>();
-    let mut source_text = review.source;
+    let playground = use_context::<PlaygroundState>();
+    let mut source_text = use_signal(|| DEFAULT_SOURCE.to_string());
     let mut translating = use_signal(|| false);
     let mut translate_error = use_signal(|| Option::<String>::None);
     let mut translate_trace = use_signal(Vec::<TraceRow>::new);
@@ -1680,8 +1659,8 @@ fn SourceTabs(
             modal_open.set(true);
             return;
         };
-        review.invalidate();
-        let requested = review.snapshot();
+        playground.invalidate_kb();
+        let requested = *playground.kb_revision.peek();
         translating.set(true);
         translate_error.set(None);
         translate_trace.set(Vec::new());
@@ -1703,7 +1682,7 @@ fn SourceTabs(
                 cfg.max_attempts.max(1),
             )
             .await;
-            if review.snapshot() != requested {
+            if *playground.kb_revision.peek() != requested {
                 translating.set(false);
                 translate_error.set(Some(
                     "Discarded a stale formalization because the draft changed.".into(),
@@ -1713,7 +1692,7 @@ fn SourceTabs(
             match outcome {
                 Outcome::Success { kr, attempts } => {
                     translate_trace.set(trace_rows(&attempts));
-                    review.invalidate();
+                    playground.invalidate_kb();
                     kb_text.set(kr);
                     active_tab.set(ActiveTab::BackTranslation);
                 }
@@ -1725,7 +1704,7 @@ fn SourceTabs(
                     let n = attempts.len();
                     translate_trace.set(trace_rows(&attempts));
                     // Show the best effort so the user can edit from there.
-                    review.invalidate();
+                    playground.invalidate_kb();
                     kb_text.set(best);
                     active_tab.set(ActiveTab::BackTranslation);
                     translate_error.set(Some(format!(
@@ -1792,7 +1771,7 @@ fn SourceTabs(
                 match *active_tab.read() {
                     ActiveTab::Source => {
                         let hint = if is_example {
-                            "provided example \u{2014} read-only, not personally reviewed".to_string()
+                            "read-only example".to_string()
                         } else {
                             match settings.read().as_ref().map(|c| c.llm.provider.short_name()) {
                                 Some(p) => format!("english \u{2192} nibli KR via {p}"),
@@ -1808,7 +1787,7 @@ fn SourceTabs(
                                 readonly: is_example,
                                 oninput: move |e| {
                                     if example.read().is_none() {
-                                        review.invalidate();
+                                        playground.invalidate_kb();
                                         translate_trace.set(Vec::new());
                                         translate_error.set(None);
                                         source_text.set(e.value());
@@ -1874,11 +1853,10 @@ fn SourceTabs(
                             button {
                                 class: "toolbar-btn",
                                 onclick: move |_| {
-                                    review.invalidate();
+                                    playground.invalidate_kb();
                                     translate_trace.set(Vec::new());
                                     translate_error.set(None);
                                     kb_text.set(String::new());
-                                    kb_status.set(None);
                                 },
                                 "Clear"
                             }
@@ -1888,10 +1866,10 @@ fn SourceTabs(
                                 style: "display: none",
                                 id: "kb-file-input",
                                 onchange: move |_| {
-                                    review.invalidate();
+                                    playground.invalidate_kb();
                                     translate_trace.set(Vec::new());
                                     translate_error.set(None);
-                                    let requested = review.snapshot();
+                                    let requested = *playground.kb_revision.peek();
                                     spawn(async move {
                                         let res = document::eval(r#"
                                             const input = document.getElementById('kb-file-input');
@@ -1903,11 +1881,10 @@ fn SourceTabs(
                                         "#);
                                         if let Ok(val) = res.await
                                             && let Some(text) = val.as_str()
-                                            && review.snapshot() == requested
+                                            && *playground.kb_revision.peek() == requested
                                         {
-                                            review.invalidate();
+                                            playground.invalidate_kb();
                                             kb_text.set(text.to_string());
-                                            kb_status.set(None);
                                         }
                                     });
                                 },
@@ -1920,7 +1897,7 @@ fn SourceTabs(
                             placeholder: "Enter nibli KR facts and rules (one per line)...".to_string(),
                             on_change: move |text: String| {
                                 if example.read().is_none() {
-                                    review.invalidate();
+                                    playground.invalidate_kb();
                                     translate_trace.set(Vec::new());
                                     translate_error.set(None);
                                     kb_text.set(text);
@@ -1939,38 +1916,9 @@ fn SourceTabs(
                         let empty = lines.is_empty();
                         rsx! {
                             span { class: "nb-eyebrow", "what nibli understood" }
-                            if is_example {
-                                div { class: "query-hint", "Provided example encoding; personal approval is not recorded." }
-                            } else {
+                            if !is_example {
                                 if let Some(last) = translate_trace.read().last() {
                                     div { class: "query-hint", "{last.detail}" }
-                                }
-                                div { class: "query-hint",
-                                    if review.approved() { "Reviewed encoding ready for queries in this tab." }
-                                    else if source_text.read().trim().is_empty() {
-                                        "Review this authored KR and its reading. Approval records your KR review; there is no source-equivalence claim."
-                                    } else {
-                                        "Compare the exact source, KR, and reading. Automated checks are advisory about meaning; this draft needs your review."
-                                    }
-                                }
-                                button {
-                                    class: "toolbar-btn",
-                                    disabled: review.approved() || *translating.read(),
-                                    onclick: move |_| {
-                                        match admit_kb(&kb_text.read()) {
-                                            Ok((_session, status)) => {
-                                                let snapshot = review.snapshot();
-                                                review.state.write().approve(snapshot);
-                                                kb_status.set(Some(status));
-                                                translate_error.set(None);
-                                            }
-                                            Err(status) => {
-                                                translate_error.set(Some(admission_error(&status)));
-                                                kb_status.set(Some(status));
-                                            }
-                                        }
-                                    },
-                                    "Use reviewed encoding"
                                 }
                                 KbStatusBar { kb_status }
                                 if let Some(error) = translate_error.read().as_ref() {
@@ -2066,7 +2014,7 @@ fn LlmConfigModal(settings: Signal<Option<Settings>>, modal_open: Signal<bool>) 
             div { class: "modal-card", onclick: move |e: Event<MouseData>| e.stop_propagation(),
                 div { class: "modal-title", "Integrate an LLM to formalize" }
                 p { class: "modal-subtitle",
-                    "Use your own LLM to draft the formal knowledge base from plain English. The draft is reviewed before the engine reasons over it."
+                    "Use your own LLM to draft the formal knowledge base from plain English."
                 }
 
                 // Only this middle region scrolls; the title above and the actions
@@ -2180,7 +2128,7 @@ fn LlmConfigModal(settings: Signal<Option<Settings>>, modal_open: Signal<bool>) 
                 }
 
                 div { class: "llm-warning",
-                    "\u{26A0} LLMs can hallucinate and give a wrong formalization. Always review the formal statements (and their back-translation) before trusting them \u{2014} only the formal KB you verify is what nibli reasons over."
+                    "\u{26A0} LLMs can misinterpret the source. Compare the back-translation with your intended meaning. Queries use the KR in the editor."
                 }
 
                 if let Some((ok, msg)) = test_msg.read().clone() {

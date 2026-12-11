@@ -54,9 +54,8 @@ flowchart TD
     g2 -->|ok| g3{"gate 3 · render round-trip<br/>same LogicBuffer"}
     g3 -->|ok| g4{"gate 4 · KB assertability<br/>reject outer exactly N / no"}
     g4 -->|ok| ver{"semantic verification turn<br/>IR back-translation (advisory)"}
-    ver -->|MATCH| ok["Success<br/>candidate + advisory status → KR tab"]
+    ver -->|MATCH| ok["Success<br/>show KB draft, back-translation and advisory status"]
     ver -->|"unavailable / unparseable"| ok
-    ok --> human["Human compares source, KR and reading<br/>Use reviewed encoding"]
 
     g1 -->|reject| osc
     g2 -->|reject| osc
@@ -78,13 +77,10 @@ flowchart TD
 The compiler and round-trip portion is `gates::local_gates`; the full
 assertion-authoring contract is `gates::validate` / `gates::validate_kb`.
 
-In `nibli-ui`, custom KB drafts require **Use reviewed encoding** before a query
-runs. Review is bound to the exact source and KR, the current edit revision,
-engine build and reasoning profile, and lasts only in that tab. An edit requires
-fresh review even if the text is later restored. Translated queries have their
-own **Use reviewed query** step. Provided examples are labeled as provided and
-do not record personal approval. Complete KB admission must succeed before
-reasoning; an invalid line cannot leave a partially loaded KB available to query.
+In `nibli-ui`, users can query the current KB draft directly and inspect its
+back-translation at any time. Each run checks every assertion before evaluating
+the claim. An invalid line stops the run and identifies the line in the output.
+An English query translated to KR has its own **Use reviewed query** step.
 
 ## Test discipline
 
