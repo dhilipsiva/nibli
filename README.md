@@ -10,6 +10,8 @@ Nibli is a deterministic theorem prover compiled to WebAssembly (WASI P2). It co
 
 > *nibli* (Lojban): x1 logically entails x2 under rules x3
 
+Nibli is the running case study in [*Ultimate Neuro-Symbolic Reasoning for AI Engineers: Auditable Reasoning Engines with Logic, Proof Traces, and WebAssembly*](https://dhilipsiva.dev/books/ultimate-neuro-symbolic-reasoning/) (Orange AVA). It also powers the executable constitution in [*The Rights Nobody Has to Earn*](https://dhilipsiva.dev/rights-nobody-has-to-earn/).
+
 ---
 
 ## What "zero-hallucination" means here

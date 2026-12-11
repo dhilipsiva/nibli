@@ -11,7 +11,7 @@ This site is the **code-derived** documentation for [Nibli](https://github.com/d
 > current published crate version; where the two could differ, the repository is
 > authoritative. Released API docs are versioned on [docs.rs](https://docs.rs/nibli-engine).
 
-It is **not** the Orange AVA book manuscript. Book rights are reserved by the publisher. Nothing here is copied from that manuscript. Claims should re-derive from the repository: source code, tests, `just` recipes, shipped corpora (`.nibli` files), and the root engine specifications.
+It is **not** the manuscript of [*Ultimate Neuro-Symbolic Reasoning for AI Engineers: Auditable Reasoning Engines with Logic, Proof Traces, and WebAssembly*](https://dhilipsiva.dev/books/ultimate-neuro-symbolic-reasoning/) (Orange AVA), which uses Nibli as its running case study. Book rights are reserved by the publisher. Nothing here is copied from that manuscript. Claims should re-derive from the repository: source code, tests, `just` recipes, shipped corpora (`.nibli` files), and the root engine specifications.
 
 ## Where to run things
 
