@@ -35,6 +35,14 @@ const topTab=async name=>top.getByRole('button',{name:name==='nibli KR'? /^nibli
 const qTab=async name=>query.getByRole('button',{name:name==='nibli KR'? /^nibli KR/ : name,exact:name!=='nibli KR'}).click();
 const kb=()=>page.locator('#kb-kr-editor');
 const qInput=()=>page.locator('#query-input');
+const loadKbFile = async text => {
+  await top.locator('#kb-file-input').setInputFiles({
+    name: 'facts.nibli',
+    mimeType: 'text/plain',
+    buffer: Buffer.from(text),
+  });
+  await page.waitForFunction(expected => document.getElementById('kb-kr-editor')?.value === expected, text);
+};
 const run=async()=>query.getByRole('button',{name:'Query',exact:true}).click();
 const result=async text=>{await expectText(page.locator('.output-result'),text);};
 try {
@@ -73,12 +81,7 @@ try {
   await expectText(top.locator('.kb-status-summary'), 'Empty KB loaded');
   checks.push('Enter uses the edited KB and reports a comment-only KB as empty');
 
-  await top.locator('#kb-file-input').setInputFiles({
-    name: 'facts.nibli',
-    mimeType: 'text/plain',
-    buffer: Buffer.from('dog(Rex).'),
-  });
-  await page.waitForFunction(() => document.getElementById('kb-kr-editor')?.value === 'dog(Rex).');
+  await loadKbFile('dog(Rex).');
   await run();
   await result('TRUE');
   checks.push('a loaded KB file can be queried immediately');
@@ -90,17 +93,9 @@ try {
   await run();
   await result('TRUE');
   checks.push('handwritten KR runs directly with an empty source');
-  await qTab('Source');await query.locator('textarea').fill('Rex is a dog.');await qTab('nibli KR');await run();
-  await expectText(query.locator('.translate-error'),'Use reviewed query');assert.equal(await output.count(),0);
-  await query.getByRole('button',{name:'Use reviewed query',exact:true}).click();await run();await result('TRUE');
-  await qTab('Source');await query.locator('textarea').fill('Rex is a dog. ');await query.locator('textarea').fill('Rex is a dog.');await qTab('nibli KR');await run();
-  assert.equal(await output.count(),0);checks.push('translated query requires its own exact review and invalidates on edit/revert');
   await page.locator('.app-header__examples').selectOption('0');
   await result('TRUE');
   await page.locator('.app-header__examples').selectOption('custom');
-  await qTab('Source');
-  await query.locator('textarea').fill('');
-  await qTab('nibli KR');
   await run();
   await result('TRUE');
   await page.reload();
@@ -109,7 +104,7 @@ try {
   await result('TRUE');
   checks.push('presets auto-run and custom KBs can be queried after switching back or reloading');
   // Mock the provider transport, while retaining the real formalizer, compiler,
-  // semantic-status handling, review controls, and async UI application path.
+  // semantic-status handling and async UI application path.
   let delayed = false, notifyRequest;
   const respond = (route,text)=>route.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:JSON.stringify({choices:[{message:{content:text}}]})});
   await page.route('https://review-test.invalid/**',async route=>{
@@ -129,12 +124,37 @@ try {
   await run();
   await result('TRUE');
   checks.push('formalized KB is queryable directly and the unavailable meaning check is visible');
-  await qTab('Source');await query.locator('textarea').fill('Rex is a dog.');
+  await topTab('nibli KR');
+  const loadedKb = 'cat(Rex).';
+  await loadKbFile(loadedKb);
+  await qInput().fill('cat(Rex).');
+  await qTab('Source');
+  const englishQuery = query.locator('textarea');
+  const formalizeQuery = query.getByRole('button', {name: 'Formalize', exact: true});
+  await englishQuery.fill('Rex is a dog.');
+  await formalizeQuery.click();
+  await qInput().waitFor();
+  assert.equal(await qInput().inputValue(), 'dog(Rex).');
+  assert.equal(await query.getByRole('button', {name: 'Use reviewed query', exact: true}).count(), 0);
+  await run();
+  await result('FALSE');
+  assert.equal(await kb().inputValue(), loadedKb);
+  await kb().fill('dog(Rex).');
+  await qInput().press('Enter');
+  await result('TRUE');
+  checks.push('translated English claim uses the loaded KB on Query and the edited KB on Enter');
+
+  await qTab('Source');
+  await englishQuery.fill('Rex is a cat.');
   delayed=true;let arrived=new Promise(resolve=>{notifyRequest=resolve;});
-  await query.getByRole('button',{name:'Formalize',exact:true}).click();let pending=await arrived;
-  await qTab('nibli KR');await qInput().fill('cat(Rex).');delayed=false;await respond(pending,'dog(Rex).');
-  await expectText(query.locator('.translate-error'),'Discarded a stale query');assert.equal(await qInput().inputValue(),'cat(Rex).');
-  checks.push('late query formalization cannot overwrite a newer query revision');
+  await formalizeQuery.click();let pending=await arrived;
+  await qTab('nibli KR');
+  await qInput().fill('cat(Rex).');
+  await qInput().fill('dog(Rex).');
+  delayed=false;await respond(pending,'cat(Rex).');
+  await expectText(query.locator('.translate-error'), 'Discarded a stale query');
+  assert.equal(await qInput().inputValue(), 'dog(Rex).');
+  checks.push('late query formalization is discarded after a query edit and undo');
   await topTab('Source');await top.locator('textarea').fill('Rex is a cat.');
   delayed=true;arrived=new Promise(resolve=>{notifyRequest=resolve;});
   await top.getByRole('button',{name:'Formalize',exact:true}).click();pending=await arrived;

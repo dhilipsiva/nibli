@@ -17,11 +17,6 @@ use dioxus::prelude::*;
 use nibli_protocol::{KbStatus, LineResult, ProofTrace};
 
 mod examples;
-mod review;
-use review::ReviewState;
-
-const ENGINE_BUILD: &str = env!("NIBLI_BUILD_ID");
-const REVIEW_PROFILE: bool = false;
 use examples::EXAMPLES;
 use nibli_formalize::llm::{LlmConfig, Provider};
 
@@ -575,9 +570,8 @@ impl Settings {
     }
 }
 
-/// Single-shot English→KB formalize via nibli-formalize's transport — used by the
-/// query formalize and the modal key-test (the agentic Source formalize uses
-/// `translate_agentic`). Returns the cleaned KB text or a user-facing error.
+/// Formalize one English claim into KR for the query editor or the provider test.
+/// The knowledge-base editor uses `translate_agentic`.
 async fn formalize_translate(cfg: &LlmConfig, english: &str) -> Result<String, String> {
     use nibli_formalize::llm::{Chat, HttpChat, Turn, clean_output, system_prompt};
     let request = format!("Formalize into nibli KR: {}", english.trim());
@@ -764,7 +758,7 @@ fn run_query(kb_text: &str, query_text: &str) -> OutputEntry {
                 proof_trace: None,
                 proof_trace_data: None,
                 kb_status: Some(status),
-                existential_import: REVIEW_PROFILE,
+                existential_import: false,
             };
         }
     };
@@ -1122,7 +1116,7 @@ fn QueryTabs(
     example: Signal<Option<usize>>,
 ) -> Element {
     let playground = use_context::<PlaygroundState>();
-    let mut query_review = use_signal(ReviewState::default);
+    let mut query_revision = use_signal(|| 0_u64);
     let mut query_text = use_signal(|| DEFAULT_QUERY.to_string());
     let mut query_source = use_signal(String::new);
     let mut translating = use_signal(|| false);
@@ -1133,16 +1127,8 @@ fn QueryTabs(
     // example's `queries`.
     let mut selected_query = use_signal(|| 0usize);
 
-    let query_snapshot = move || {
-        query_review.read().snapshot(
-            &query_source.read(),
-            &query_text.read(),
-            ENGINE_BUILD,
-            REVIEW_PROFILE,
-        )
-    };
     let mut invalidate_query = move || {
-        query_review.write().invalidate();
+        *query_revision.write() += 1;
         playground.clear_results();
     };
 
@@ -1210,8 +1196,7 @@ fn QueryTabs(
 
     // The button and Enter both run against the current KR.
     let mut do_submit = move || {
-        let ex = *example.read();
-        let (kb, query) = match ex {
+        let (kb, query) = match *example.read() {
             Some(i) => (
                 EXAMPLES[i].kb.to_string(),
                 EXAMPLES[i]
@@ -1222,16 +1207,6 @@ fn QueryTabs(
             ),
             None => (kb_text.read().clone(), query_text.read().clone()),
         };
-        if ex.is_none()
-            && !query_source.read().trim().is_empty()
-            && !query_review.read().is_approved(&query_snapshot())
-        {
-            translate_error.set(Some(
-                "Review the translated query and choose Use reviewed query before running it."
-                    .into(),
-            ));
-            return;
-        }
         translate_error.set(None);
         run_into_log(&kb, &query);
     };
@@ -1268,13 +1243,15 @@ fn QueryTabs(
             return;
         };
         invalidate_query();
-        let requested = query_snapshot();
+        let requested_query = *query_revision.peek();
         let requested_kb = *playground.kb_revision.peek();
         translating.set(true);
         translate_error.set(None);
         spawn(async move {
             let result = formalize_translate(&cfg.llm, &text).await;
-            if requested != query_snapshot() || requested_kb != *playground.kb_revision.peek() {
+            if requested_query != *query_revision.peek()
+                || requested_kb != *playground.kb_revision.peek()
+            {
                 translating.set(false);
                 translate_error.set(Some(
                     "Discarded a stale query formalization because the draft changed.".into(),
@@ -1418,29 +1395,8 @@ fn QueryTabs(
                             div { class: "query-hint",
                                 "State a claim to check \u{2014} e.g. \u{201C}Adam eats\u{201D} \u{2014} not a question (\u{201C}Does Adam eat?\u{201D})."
                             }
-                        }
-                        if !is_example {
                             if let Some(error) = translate_error.read().as_ref() {
                                 div { class: "translate-error", "{error}" }
-                            }
-                            if !query_source.read().trim().is_empty() {
-                                button {
-                                    class: "toolbar-btn",
-                                    disabled: *translating.read() || !matches!(&reading, QueryReading::Reads(_)) || query_review.read().is_approved(&query_snapshot()),
-                                    onclick: move |_| {
-                                        // Parsing/compilation is reflected in the live reading. A fresh
-                                        // snapshot is taken at the click, never at formalizer completion.
-                                        if matches!(&*query_reading.read(), QueryReading::Reads(_)) {
-                                            let snapshot = query_snapshot();
-                                            query_review.write().approve(snapshot);
-                                            translate_error.set(None);
-                                        }
-                                    },
-                                    "Use reviewed query"
-                                }
-                                div { class: "query-hint", "Compare the query source, KR, and reading before approving this exact claim." }
-                            } else {
-                                div { class: "query-hint", "Authored KR query; no English-source equivalence is claimed." }
                             }
                         }
                         match reading {

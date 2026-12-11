@@ -33,9 +33,9 @@ eats(Adam).
 
 The UI may show a decorative `?` next to the query box — it is **not** part of the text sent to the engine. Verdicts are `TRUE` / `FALSE` / `UNKNOWN` / `RESOURCE_EXCEEDED` (see [guarantees](guarantees.md)).
 
-An English query translated by the optional model must be compared with its KR
-and reading, then accepted with **Use reviewed query**. Changing that query or
-its English source requires fresh review.
+To query in English, enter the claim in the query panel’s **Source** tab and
+choose **Formalize**. The translation appears in the query box. Click **Query**
+or press **Enter** to check it against the currently loaded knowledge base.
 
 Exact-count forms (`exactly N` and `no`) belong here in the query box, not in
 the KR knowledge-base pane. They report the current KB snapshot; the engine has

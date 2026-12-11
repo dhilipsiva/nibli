@@ -80,7 +80,8 @@ assertion-authoring contract is `gates::validate` / `gates::validate_kb`.
 In `nibli-ui`, users can query the current KB draft directly and inspect its
 back-translation at any time. Each run checks every assertion before evaluating
 the claim. An invalid line stops the run and identifies the line in the output.
-An English query translated to KR has its own **Use reviewed query** step.
+Formalizing an English query puts the translated claim in the query editor.
+**Query** or **Enter** evaluates it against the KB already in the playground.
 
 ## Test discipline
 

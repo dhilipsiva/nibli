@@ -80,8 +80,9 @@ here first.
 
 ### Changed
 
-- The playground runs KR queries directly against the current custom knowledge
-  base with the **Query** button or **Enter**. Back-translation is optional.
+- The playground runs both handwritten KR queries and queries translated from
+  English against the current custom knowledge base with **Query** or **Enter**.
+  Back-translation is optional.
 - Grounded witness anchors reuse the existing argument-position index for
   candidate extraction and selectivity. Event-decomposed witness counts and
   exact-count proofs no longer scan the entire relation for each member.
